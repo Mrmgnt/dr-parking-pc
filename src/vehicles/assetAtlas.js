@@ -360,3 +360,48 @@ export function getScooterMaterials(variantKey = 'grab_ojol') {
   return entry;
 }
 
+// Eight azimuths in a 512x128 atlas. Share UV geometry and material across identical vehicles.
+const impostors = new Map();
+export function createTrafficImpostor(key, width, height, length, views, rider) {
+  if (!impostors.has(key)) {
+    const atlas = makeCanvas(512, 128);
+    const ctx = atlas.getContext('2d');
+    const side = rider ? makeCanvas(192, 160) : views.sideTex.image;
+    const front = rider ? makeCanvas(128, 192) : views.frontTex.image;
+    const rear = rider ? makeCanvas(128, 192) : views.rearTex.image;
+    if (rider) {
+      drawFallbackScooterSide(side.getContext('2d'), rider.body, rider.jacket, rider.helmet);
+      drawFallbackScooterFront(front.getContext('2d'), rider.body, rider.jacket, rider.helmet);
+      const back = rear.getContext('2d');
+      back.drawImage(front, 0, 0);
+      back.fillStyle = '#b62417';
+      back.fillRect(46, 106, 36, 14);
+    }
+    const frames = [];
+    for (let i = 0; i < 8; i++) {
+      const x = i % 4, y = Math.floor(i / 4);
+      const sin = Math.sin(i * Math.PI / 4), cos = Math.cos(i * Math.PI / 4);
+      const span = length * Math.abs(sin) + width * Math.abs(cos);
+      const endWidth = 124 * width * Math.abs(cos) / span;
+      ctx.save();
+      ctx.translate(x * 128 + 2, y * 64 + 2);
+      if (sin > 0) { ctx.translate(124, 0); ctx.scale(-1, 1); }
+      const left = cos < 0 ? endWidth : 0;
+      if (124 - endWidth > 1) ctx.drawImage(side, left, 0, 124 - endWidth, 60);
+      if (endWidth > 1) ctx.drawImage(cos < 0 ? front : rear, left ? 0 : 124 - endWidth, 0, endWidth, 60);
+      ctx.restore();
+      const geo = new THREE.PlaneGeometry(span * 1.08, height * 1.22);
+      const uv = geo.attributes.uv;
+      for (let j = 0; j < uv.count; j++) uv.setXY(j, (x + uv.getX(j)) / 4, (1 - y + uv.getY(j)) / 2);
+      frames.push(geo);
+    }
+    const material = new THREE.MeshLambertMaterial({ map: toSRGBTex(atlas), alphaTest: 0.35 });
+    impostors.set(key, { frames, material });
+  }
+  const { frames, material } = impostors.get(key);
+  const mesh = new THREE.Mesh(frames[0], material);
+  mesh.position.y = height / 2;
+  mesh.userData.frames = frames;
+  mesh.visible = false;
+  return mesh;
+}

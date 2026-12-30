@@ -451,7 +451,7 @@ export function createExteriorCarLights(carGroup) {
 
   // HDR RGB (>1.0) so selective UnrealBloomPass makes brake/reverse/turn lamps glow!
   const brakeMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(2.4, 0.16, 0.12),
+    color: new THREE.Color(5.4, 0.16, 0.12),
     transparent: true,
     opacity: 0.15,
     depthWrite: false,
@@ -479,10 +479,21 @@ export function createExteriorCarLights(carGroup) {
     toneMapped: false,
   });
 
+  // Keep bright lenses separate from the soft reflected pools.
+  const brakeSpill = brakeMat.clone();
+  const reverseSpill = reverseMat.clone();
+  const spill = makeCanvas(64, 64);
+  const ctx = spill.getContext('2d');
+  const falloff = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  falloff.addColorStop(0, '#fff');
+  falloff.addColorStop(1, '#ffffff00');
+  ctx.fillStyle = falloff;
+  ctx.fillRect(0, 0, 64, 64);
+  brakeSpill.map = reverseSpill.map = new THREE.CanvasTexture(spill);
   const poolGeo = new THREE.PlaneGeometry(0.95, 1.45);
   poolGeo.rotateX(-Math.PI / 2);
-  const brakePoolL = new THREE.Mesh(poolGeo, brakeMat); brakePoolL.position.set(-0.62, 0.03, 2.72);
-  const brakePoolR = new THREE.Mesh(poolGeo, brakeMat); brakePoolR.position.set(0.62, 0.03, 2.72);
+  const brakePoolL = new THREE.Mesh(poolGeo, brakeSpill); brakePoolL.position.set(-0.62, 0.03, 2.72);
+  const brakePoolR = new THREE.Mesh(poolGeo, brakeSpill); brakePoolR.position.set(0.62, 0.03, 2.72);
 
   // Sculpted 3D Multi-Segment LED Ruby Light-Bars + Smoked Capsule Bezels (ZERO blocky rectangles!)
   const bezelMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.25, metalness: 0.65 });
@@ -504,7 +515,7 @@ export function createExteriorCarLights(carGroup) {
 
   const revPoolGeo = new THREE.PlaneGeometry(1.5, 2.2);
   revPoolGeo.rotateX(-Math.PI / 2);
-  const revPool = new THREE.Mesh(revPoolGeo, reverseMat); revPool.position.set(0, 0.032, 3.15);
+  const revPool = new THREE.Mesh(revPoolGeo, reverseSpill); revPool.position.set(0, 0.032, 3.15);
 
   const sigGeo = new THREE.CapsuleGeometry(0.020, 0.08, 4, 10);
   sigGeo.rotateZ(Math.PI / 2);
@@ -524,6 +535,8 @@ export function createExteriorCarLights(carGroup) {
 
   return {
     update({ braking, reversing, sigLeft, sigRight }) {
+      brakeSpill.opacity = braking ? 0.32 : 0;
+      reverseSpill.opacity = reversing ? 0.24 : 0;
       brakeMat.opacity = braking ? 0.75 : 0.12;
       reverseMat.opacity = reversing ? 0.55 : 0.0;
       sigMatL.opacity = sigLeft ? 0.95 : 0.0;

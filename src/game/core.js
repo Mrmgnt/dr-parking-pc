@@ -851,25 +851,7 @@ var wheels=[makeWheel(-0.86,-1.42,true),makeWheel(0.86,-1.42,true),
    Jadi car.visible tetap true di POV; layer yang menyembunyikannya. */
 car.traverse(function(o){ o.layers.set(2); });
 var cleanCarParts=car.children.slice();
-/* Lampu sein eksterior yang SELALU tampil, termasuk saat model GLB
-   dipakai (lampu clean-room lama ikut disembunyikan bareng bodi
-   cadangan). Posisinya di sudut bodi, lebarnya menyesuaikan hitbox
-   mobil terpilih (lihat layoutSignalLamps), jadi dari kamera luar
-   sein Z/X benar-benar kelihatan berkedip di bodi. */
-var signalLampGroup=new THREE.Group(); car.add(signalLampGroup);
-var signalLampMeshes=[];
-[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(cfg){
-  var m=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.15,0.09),
-    cfg[0]<0?signalLampMatL:signalLampMatR);
-  m.position.set(cfg[0]*0.88,cfg[1]<0?0.74:0.80,cfg[1]*2.20);
-  m.userData.side=cfg[0]; m.layers.set(2);
-  signalLampGroup.add(m); signalLampMeshes.push(m);
-});
-function layoutSignalLamps(){
-  var hw=0.90;
-  try{ hw=colliderSpec(currentCarId).bodyHW-0.03; }catch(e){}
-  signalLampMeshes.forEach(function(m){ m.position.x=m.userData.side*hw; });
-}
+/* GLB turn signals use createExteriorCarLights; fallback lamps stay on the procedural car. */
 var playerModelGroup=new THREE.Group(); car.add(playerModelGroup);
 playerModelGroup.traverse(function(o){ o.layers.set(2); });
 
@@ -2524,29 +2506,15 @@ function tintParkedPaint(model,colorHex){
         o.material=new THREE.MeshPhysicalMaterial({
           color:new THREE.Color(colorHex),
           map:o.material.map||null,
-          roughness:0.18,
-          metalness:0.42,
-          clearcoat:1.0,
-          clearcoatRoughness:0.08,
+          roughness:0.32,
+          metalness:0.20,
+          clearcoat:0.62,
+          clearcoatRoughness:0.22,
           envMapIntensity:1.25
         });
       }
     }
   });
-  var M=window.__DRP_MODULES__;
-  if(M && M.loadGlbPrototype && !model.userData.hasSculptedLamps){
-    model.userData.hasSculptedLamps=true;
-    M.loadGlbPrototype("car-taillight.glb").then(function(lampProto){
-      var lampClone=lampProto.clone(true);
-      lampClone.traverse(function(lo){
-        if(lo.isMesh){
-          lo.layers.enable(3);
-          lo.castShadow=false;
-        }
-      });
-      model.add(lampClone);
-    }).catch(function(){});
-  }
 }
 var parkedAssignedFor=null, parkedAssignedCount=0, parkedLoadToken=0;
 /* Mobil penghalang dimuat lazy per mode, satu per satu di idle callback.
@@ -2640,7 +2608,6 @@ function showCleanPlayerCar(){
 function setPlayerCar(id){
   if(!carIdValid(id)) id="civic2023";
   currentCarId=id;
-  layoutSignalLamps();
   applyPovProfile(id); /* kokpit + mata POV ngikutin mobil terpilih */
   try{ localStorage.setItem("drParkingCar",id); }catch(e){}
   markCarSelection(id);
@@ -2662,10 +2629,10 @@ function setPlayerCar(id){
         o.material=new THREE.MeshPhysicalMaterial({
           color:cHex,
           map:o.material.map||null,
-          roughness:0.18,
-          metalness:0.42,
-          clearcoat:1.0,
-          clearcoatRoughness:0.07,
+          roughness:0.32,
+          metalness:0.20,
+          clearcoat:0.62,
+          clearcoatRoughness:0.22,
           envMapIntensity:1.3
         });
       }
@@ -4694,7 +4661,7 @@ function syncVisuals(t,snap,frameDt,interpAlpha){
 }
 
 renderer.info.autoReset=false;
-var lastTriangles=0;
+var lastTriangles=0, frameMsEMA=1000/60;
 var lastT=performance.now(), acc=0, fpsEMA=60, lastDrawCalls=0;
 /* Kualitas adaptif 3 tier, dievaluasi tiap ~1,5 dtk saat main:
    FPS < 42 turun tier, FPS > 57 naik lagi (histeresis biar stabil).
@@ -4744,7 +4711,10 @@ function frame(now){
   try{
     renderer.info.reset();
     var rawDt=(now-lastT)/1000;
-    if(rawDt>0) fpsEMA=fpsEMA*0.95+(1/Math.max(rawDt,0.001))*0.05;
+    if(rawDt>0 && rawDt<1 && (state==="play"||state==="countdown")){
+      frameMsEMA=frameMsEMA*0.95+rawDt*50;
+      fpsEMA=1000/frameMsEMA;
+    }
     var dt=Math.min(0.1,Math.max(0,rawDt)); lastT=now;
     var active=(state==="play"||state==="countdown");
     if(!active){
@@ -5192,7 +5162,7 @@ window.DrParkingPC={
     shadow:sun.shadow.mapSize.x,mirrorSkip:mirrorFrameSkip,
     mirrors:mirrors.map(function(m){ return [m.rt.width,m.rt.height]; }),
     modeBuilt:Object.assign({},modeBuilt),
-    drawCalls:lastDrawCalls,triangles:lastTriangles,shadowEnabled:renderer.shadowMap.enabled,frameMs:1000/Math.max(1,fpsEMA),fps:Math.round(fpsEMA)}; },
+    drawCalls:lastDrawCalls,triangles:lastTriangles,shadowEnabled:renderer.shadowMap.enabled,frameMs:frameMsEMA,fps:Math.round(fpsEMA)}; },
   menuStep:function(){ return menuStep; },
   drawCalls:function(){ return lastDrawCalls; },
   timings:function(){ return {menuInteractiveMs:bootMenuMs,

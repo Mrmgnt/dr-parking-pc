@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   createWheelStopper,
+  createContactShadow,
   registerDynamicEmissive,
 } from '../engine/visualUpgrade.js';
 import { createPhotoReliefFacade } from '../engine/depthReliefMaterial.js';
@@ -205,7 +206,8 @@ function buildMallTangcityAtrium() {
   const entry = new THREE.Mesh(new THREE.PlaneGeometry(13, 1.2),
     new THREE.MeshStandardMaterial({ map: makeSignTexture(['P   TANGCITY MALL   |   LOBI'], '#193d50', '#ffedbc', 512, 68) }));
   entry.position.set(0, 5.14, 5);
-  grp.add(wingL, wingR, atrium, canopy, sign, wing, other, lobby, entry);
+  const shade = createContactShadow(49, 10, 0.016);
+  grp.add(wingL, wingR, atrium, canopy, sign, wing, other, lobby, entry, shade);
   return grp;
 }
 
@@ -344,7 +346,9 @@ function buildSddGateDestination(x, z, pbr) {
   const nameplate = new THREE.Mesh(new THREE.PlaneGeometry(11, 1.05),
     new THREE.MeshStandardMaterial({ map: makeSignTexture(['PT SWADHARMA DUTA DATA'], '#193859', '#ffffff', 512, 64) }));
   nameplate.position.set(0, 4.12, -10.46);
-  grp.add(office, windows, canopy, nameplate);
+  const shade = createContactShadow(35, 7, 0.016);
+  shade.position.z = -14;
+  grp.add(office, windows, canopy, nameplate, shade);
 
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e8ec, roughness: 0.82 });
   const postL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.5, 1.1), wallMat);

@@ -5,7 +5,7 @@ import {
   buildGlobalInstancedTropicalTrees,
   buildGlobalInstancedPalmTrees,
 } from './streetScenery.js';
-import { buildIndonesianVehicle, pickIndonesianType, loadGlbPrototype } from '../vehicles/indonesiaFleet.js';
+import { createContactShadow } from '../engine/visualUpgrade.js';
 
 /**
  * Unifies Visual Realism Across ALL 7 Classic Maps:
@@ -137,16 +137,10 @@ export function upgradeAllLegacyMaps({
   buildGlobalInstancedTropicalTrees(arenaApronGroup, arenaTrees);
   scene.add(arenaApronGroup);
 
-  // 4. Upgrade ALL Parked Obstacle Cars (`parkedGroups`) from boxy fallback to Sculpted Clearcoat GLB + Multi-Lens Taillights!
-  (parkedGroups || []).forEach((pg, idx) => {
-    if (pg.userData.clean) {
-      // Replace boxy fallback inside `clean` with our Indonesian Clearcoat + Multi-Lens GLB fleet!
-      while (pg.userData.clean.children.length) {
-        pg.userData.clean.remove(pg.userData.clean.children[0]);
-      }
-      const indoCar = buildIndonesianVehicle(pickIndonesianType(idx, false), idx);
-      pg.userData.clean.add(indoCar);
-    }
+  // Keep the procedural fallback until core mounts the actual parked GLB.
+  // Do not load a second vehicle fleet just to replace invisible placeholders.
+  (parkedGroups || []).forEach(pg => {
+    pg.add(createContactShadow(2.7, 5.6, 0.018));
     tagLayer3(pg);
   });
 

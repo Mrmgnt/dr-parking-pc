@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createContactShadow } from '../engine/visualUpgrade.js';
-import { getProjectedCarTextures } from './assetAtlas.js';
+import { getProjectedCarTextures, createTrafficImpostor } from './assetAtlas.js';
 
 /**
  * Clean standalone binary glTF 2.0 (.glb) loader + prototype cache
@@ -186,8 +186,8 @@ function getClearcoatPaint(hexStr, roughness = 0.22, metalness = 0.45) {
     color: new THREE.Color(hexStr),
     roughness,
     metalness,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
+    clearcoat: 0.62,
+    clearcoatRoughness: 0.22,
     envMapIntensity: 1.25,
   });
   clearcoatPaintCache.set(key, mat);
@@ -197,7 +197,7 @@ function getClearcoatPaint(hexStr, roughness = 0.22, metalness = 0.45) {
 const shared = {
   headMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.85, 1.72, 1.42), toneMapped: false }),
   tailIdleMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 0.08, 0.08), toneMapped: false }),
-  tailBrakeMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.18, 0.12), toneMapped: false }),
+  tailBrakeMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(5.4, 0.18, 0.12), toneMapped: false }),
   glassMat: new THREE.MeshPhysicalMaterial({
     color: 0x101c29,
     roughness: 0.06,
@@ -344,33 +344,30 @@ export function buildIndonesianScooter(type = 'grab_ojol') {
         }
       });
       lod0.add(model);
+      lod0.userData.ready = true;
     })
     .catch(() => {});
 
-  // LOD 1 (medium distance 42-96m): lightweight 3D scooter silhouette
+  // LOD 1 (medium distance): lightweight 3D scooter silhouette
   const lod1 = new THREE.Group();
   const midBike = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.78, 1.68),
+    new THREE.CapsuleGeometry(0.28, 1.12, 2, 6).rotateX(Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: st.body, roughness: 0.4 })
   );
   midBike.position.y = 0.52;
   const midRider = new THREE.Mesh(
-    new THREE.BoxGeometry(0.44, 0.76, 0.48),
+    new THREE.CapsuleGeometry(0.22, 0.36, 2, 6),
     new THREE.MeshStandardMaterial({ color: st.jacket, roughness: 0.7 })
   );
   midRider.position.set(0, 1.16, 0.10);
   lod1.add(midBike, midRider);
   lod1.visible = false;
 
-  // LOD 2 (far distance 96-195m): single box proxy
-  const lod2 = new THREE.Mesh(
-    new THREE.BoxGeometry(0.52, 1.36, 1.62),
-    new THREE.MeshBasicMaterial({ color: st.jacket })
-  );
-  lod2.position.y = 0.70;
-  lod2.visible = false;
+  const lod2 = createTrafficImpostor(type, 0.68, 1.68, 1.9, null, st);
 
   const shadow = createContactShadow(0.92, 2.05, 0.018);
+  lod1.traverse(o => o.layers.enable(3));
+  lod2.layers.enable(3);
   root.add(lod0, lod1, lod2, shadow);
 
   root.userData = {
@@ -451,7 +448,7 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
   loadGlbPrototype(base.glb)
     .then((proto) => {
       const model = proto.clone(true);
-      const paintMat = getClearcoatPaint(bodyHex, 0.18, 0.48);
+      const paintMat = getClearcoatPaint(bodyHex, 0.32, 0.2);
       model.traverse((o) => {
         if (/^Wheel_/i.test(o.name || '')) wheelNodes.push(o);
         if (!o.isMesh || !o.material) return;
@@ -471,6 +468,7 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
         }
       });
       lod0.add(model);
+      lod0.userData.ready = true;
     })
     .catch(() => {});
 
@@ -495,7 +493,7 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
       .catch(() => {});
   }
 
-  // LOD 1 (42 - 100m): Fast 1-mesh orthographic projected box
+  // LOD 1: orthographic projected shell
   const views = getProjectedCarTextures(`${type}_${bodyHex}_${sideText || ''}`, {
     bodyHex,
     accentHex: base.accentHex,
@@ -504,27 +502,31 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
     isAngkot: base.isAngkot,
   });
   const topMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.28, metalness: 0.4 });
-  const sideMat = new THREE.MeshStandardMaterial({ map: views.sideTex, roughness: 0.3, transparent: true, alphaTest: 0.15 });
+  const sideMat = new THREE.MeshStandardMaterial({ map: views.sideTex, roughness: 0.3, alphaTest: 0.15 });
   const frontMat = new THREE.MeshStandardMaterial({ map: views.frontTex, roughness: 0.3 });
   const rearMat = new THREE.MeshStandardMaterial({ map: views.rearTex, roughness: 0.3 });
   const underMat = new THREE.MeshBasicMaterial({ color: 0x111317 });
 
+  const shell = new THREE.BoxGeometry(w, h * 0.88, len, 1, 2, 1);
+  const pos = shell.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) <= 0) continue;
+    pos.setX(i, pos.getX(i) * 0.85);
+    pos.setZ(i, pos.getZ(i) * (base.isAngkot ? 0.92 : 0.65));
+  }
+  shell.computeVertexNormals();
   const lod1 = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h * 0.88, len),
+    shell,
     [sideMat, sideMat, topMat, underMat, rearMat, frontMat]
   );
   lod1.position.y = 0.18 + h * 0.44;
   lod1.visible = false;
 
-  // LOD 2 (100 - 205m): Minimal distant silhouette
-  const lod2 = new THREE.Mesh(
-    new THREE.BoxGeometry(w * 0.95, h * 0.82, len * 0.95),
-    new THREE.MeshBasicMaterial({ color: bodyHex })
-  );
-  lod2.position.y = 0.22 + h * 0.41;
-  lod2.visible = false;
+  const lod2 = createTrafficImpostor(type + bodyHex, w, h, len, views);
 
   const shadow = createContactShadow(w + 0.55, len + 0.55, 0.018);
+  lod1.traverse(o => o.layers.enable(3));
+  lod2.layers.enable(3);
   root.add(lod0, lod1, lod2, shadow);
 
   root.userData = {
@@ -544,14 +546,6 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
   return root;
 }
 
-/**
- * Gaze-Aware Vehicle LOD:
- * - In front of the player's view: keeps the sculpted 3D .glb mesh (lod0) visible all the way
- *   to 225m so vehicles NEVER pop into boxes in front of your eyes! (Only disables wheel-spin
- *   math and contact shadow past 70m to save CPU/fill-rate.)
- * - Behind the camera ("saat tidak dilihat"): simplifies early (28m) and culls at 58m
- *   (or 98m when POV rear-view mirrors are active so mirrors always see full 3D .glb cars!).
- */
 export function updateVehicleLOD(vehicleGroup, camInfo, qualityTier = 0, speed = 0, dt = 0) {
   const camX = typeof camInfo === 'number' ? camInfo : (camInfo?.x ?? 0);
   const camZ = typeof camInfo === 'number' ? 0 : (camInfo?.z ?? 0);
@@ -565,48 +559,33 @@ export function updateVehicleLOD(vehicleGroup, camInfo, qualityTier = 0, speed =
   const dot = dist > 0.5 ? (dx * fx + dz * fz) / dist : 1.0;
   const isBehind = dot < -0.22;
 
-  // Rear culling when out of view (respecting 95m POV mirror far plane when POV is active)
-  if (isBehind) {
-    const rearCull = keepRear ? 98 : 56;
-    if (dist > rearCull) {
-      vehicleGroup.visible = false;
-      return;
-    }
-  }
+  const farLimit = isBehind ? (keepRear ? 98 : 56) : 180;
+  vehicleGroup.visible = dist <= farLimit + (vehicleGroup.visible ? 0 : -4);
+  if (!vehicleGroup.visible) return;
 
-  const tierScale = qualityTier === 0 ? 1.0 : qualityTier === 1 ? 0.78 : 0.58;
-  const glbLimit = (isBehind ? (keepRear ? 88 : 26) : 225) * tierScale;
-  const spinAndShadowLimit = (isBehind ? (keepRear ? 55 : 18) : 78) * tierScale;
-  const farCull = (isBehind ? (keepRear ? 98 : 56) : 285) * tierScale;
-
-  if (dist > farCull) {
-    vehicleGroup.visible = false;
-    return;
-  }
-
-  vehicleGroup.visible = true;
   const ud = vehicleGroup.userData;
   if (!ud.lod0) return;
-
-  if (dist <= glbLimit) {
-    // Keep true curved .glb model visible! Zero box pop-in!
-    ud.lod0.visible = true;
-    ud.lod1.visible = false;
-    ud.lod2.visible = false;
-    const detailActive = dist <= spinAndShadowLimit;
-    if (ud.shadow) ud.shadow.visible = detailActive;
-    if (detailActive && ud.wheelNodes && ud.wheelNodes.length && speed > 0.02 && dt > 0) {
+  const near = 35 - 6 * qualityTier;
+  const mid = 80 - 13 * qualityTier;
+  const full = !!ud.lod0.userData.ready && dist <= near + (ud.level === 0 ? 3 : 0);
+  const distant = !full && dist > mid - (ud.level === 2 ? 4 : 0);
+  ud.level = full ? 0 : distant ? 2 : 1;
+  ud.lod0.visible = full;
+  ud.lod1.visible = !full && !distant;
+  ud.lod2.visible = distant;
+  if (ud.shadow) ud.shadow.visible = !distant;
+  if (distant) {
+    const angle = Math.atan2(-dx, -dz) - vehicleGroup.rotation.y;
+    ud.lod2.rotation.y = angle;
+    ud.lod2.geometry = ud.lod2.userData.frames[(Math.round(angle * 4 / Math.PI) + 8) % 8];
+  }
+  if (full) {
+    if (ud.wheelNodes && ud.wheelNodes.length && speed > 0.02 && dt > 0) {
       const dRot = (speed * dt) / (ud.wheelRadius || 0.31);
       for (const wn of ud.wheelNodes) {
         wn.rotation.x -= dRot;
       }
     }
-  } else {
-    // Extreme fog distance (>225m ahead or >26m behind out-of-view): lightweight proxy
-    ud.lod0.visible = false;
-    ud.lod1.visible = dist <= glbLimit + 35;
-    ud.lod2.visible = !ud.lod1.visible;
-    if (ud.shadow) ud.shadow.visible = false;
   }
 }
 
