@@ -75,6 +75,7 @@ export function upgradeAllLegacyMaps({
   if (islandTree) {
     islandTree.clear();
     islandTree.add(buildOrganicTropicalTree(0.8, 0.98, 0.8, 1.18, 11));
+    tagLayer3(islandTree);
   }
 
   // 3. Replace ALL 20 primitive `buildingTex` cubes surrounding Stage 11 / Paralel / Seri / Serong / Mall
@@ -106,6 +107,7 @@ export function upgradeAllLegacyMaps({
       ruko.rotation.y = home[0] < 0 ? Math.PI / 2 : -Math.PI / 2;
     }
     g.add(ruko);
+    tagLayer3(g);
   });
 
   // Add lush Perimeter Shade Trees & Concrete Sidewalk Apron Frame around the training arena!
@@ -122,6 +124,7 @@ export function upgradeAllLegacyMaps({
       const sw = new THREE.Mesh(new THREE.BoxGeometry(40, 0.14, 3.2), swMat);
       sw.position.set(0, 0.07, zSide);
       sw.receiveShadow = true;
+      sw.layers.enable(3);
       arenaApronGroup.add(sw);
     }
   }
@@ -183,6 +186,12 @@ export function upgradeAllLegacyMaps({
       hwyPalms.push({ x: x + 9, y: 0, z: zc + 10.5, scale: 1.15 });
     }
     buildGlobalInstancedPalmTrees(roadGroup, hwyPalms);
+    // Ensure Jalan Raya palms, guardrails, signs, and road surface all sync with POV mirrors!
+    roadGroup.traverse((o) => {
+      if (o.isMesh && !(o.isInstancedMesh && o.geometry?.type === 'BoxGeometry' && o.geometry.parameters?.width === 1)) {
+        o.layers.enable(3);
+      }
+    });
   }
 
   function upgradeLazyMallAndTraffic() {

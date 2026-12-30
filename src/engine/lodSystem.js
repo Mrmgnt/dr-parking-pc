@@ -4,7 +4,7 @@ import * as THREE from 'three';
  * Spatial Chunk Streamer + GPU Instancing helpers for ~800-950m semi-realistic
  * Indonesian urban roads so browser & mobile draw calls stay ultra-low.
  */
-export function createChunkStreamer(chunkSize = 140, forwardRadius = 350, rearRadius = 135) {
+export function createChunkStreamer(chunkSize = 140, forwardRadius = 480, rearRadius = 180) {
   const chunks = new Map();
 
   function getChunk(x) {
@@ -26,13 +26,13 @@ export function createChunkStreamer(chunkSize = 140, forwardRadius = 350, rearRa
   function update(camInfo, qualityTier = 0) {
     const camX = typeof camInfo === 'number' ? camInfo : (camInfo?.x ?? 0);
     const fx = typeof camInfo === 'number' ? 1 : (camInfo?.fx ?? 1);
-    const scale = qualityTier === 0 ? 1.0 : qualityTier === 1 ? 0.82 : 0.68;
+    const scale = qualityTier === 0 ? 1.0 : qualityTier === 1 ? 0.88 : 0.78;
     const fwdR = forwardRadius * scale;
     const backR = rearRadius * scale;
 
     for (const grp of chunks.values()) {
       const dx = grp.userData.centerX - camX;
-      const isAhead = dx * fx >= -chunkSize * 0.45;
+      const isAhead = dx * fx >= -chunkSize * 0.5;
       grp.visible = Math.abs(dx) <= (isAhead ? fwdR : backR);
     }
   }

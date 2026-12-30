@@ -79,10 +79,11 @@ export function createPlanarReflectionManager() {
   const reflectors = [];
   let qualityTier = 0;
   let inMirrorPass = false;
+  let inPovMode = false;
 
   function syncVisibility() {
     for (const item of reflectors) {
-      const allowedByTier = qualityTier === 0;
+      const allowedByTier = qualityTier === 0 && !inPovMode;
       item.mesh.visible = allowedByTier && !inMirrorPass && item.modeActive;
     }
   }
@@ -100,12 +101,12 @@ export function createPlanarReflectionManager() {
     opacity = 0.48,
     freq = 0.06,
     tint = 0xa8bfd4,
-    texSize = 512,
+    texSize = 256,
     customGeometry = null,
     parent = null,
     tag = 'stage',
   } = {}) {
-    texSize = Math.min(512, texSize);
+    texSize = Math.min(256, texSize);
     const geo = customGeometry || new THREE.PlaneGeometry(width, length);
     const shaderClone = {
       name: WetPuddleReflectorShader.name,
@@ -126,6 +127,11 @@ export function createPlanarReflectionManager() {
       shader: shaderClone,
       multisample: 0,
     });
+    // Restrict internal reflection camera to Layer 3 + Layer 2 so puddles never double-render thousands of distant cables/props!
+    if (mesh.camera && mesh.camera.layers) {
+      mesh.camera.layers.set(3);
+      mesh.camera.layers.enable(2);
+    }
     // Reflector's internal virtual camera expects local plane normal = +Z (in XY plane, rotated -PI/2 around X)
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, y, z);
@@ -150,6 +156,10 @@ export function createPlanarReflectionManager() {
       inMirrorPass = active;
       syncVisibility();
     },
+    setPovMode(active) {
+      inPovMode = !!active;
+      syncVisibility();
+    },
     setActiveTag(activeMode) {
       for (const item of reflectors) {
         if (item.tag === 'stage') {
@@ -161,7 +171,7 @@ export function createPlanarReflectionManager() {
       syncVisibility();
     },
     update(timeSec) {
-      if (qualityTier !== 0) return;
+      if (qualityTier !== 0 || inPovMode) return;
       for (const item of reflectors) {
         if (item.mesh.visible && item.uniforms?.uRippleTime) {
           item.uniforms.uRippleTime.value = timeSec;

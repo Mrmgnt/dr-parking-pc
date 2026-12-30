@@ -25,25 +25,52 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 const outDir = 'd:/project/ws-gamecar/public/models';
 fs.mkdirSync(outDir, { recursive: true });
 
+function computeBoxTriplanarUVs(geo, scale = 0.25) {
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const nx = Math.abs(norm.getX(i)), ny = Math.abs(norm.getY(i)), nz = Math.abs(norm.getZ(i));
+    if (ny >= nx && ny >= nz) {
+      uvs[i * 2] = x * scale;
+      uvs[i * 2 + 1] = z * scale;
+    } else if (nx >= nz) {
+      uvs[i * 2] = z * scale;
+      uvs[i * 2 + 1] = y * scale;
+    } else {
+      uvs[i * 2] = x * scale;
+      uvs[i * 2 + 1] = y * scale;
+    }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
 function smoothIndexed(geo, creaseTol = 1e-4) {
   let g = geo.clone();
-  // Keep only position + uv before welding so vertices weld cleanly across faces for silky-smooth normals!
+  const hadUv = !!g.attributes.uv;
+  if (!hadUv) computeBoxTriplanarUVs(g, 0.25);
   for (const k of Object.keys(g.attributes)) {
     if (k !== 'position' && k !== 'uv') g.deleteAttribute(k);
   }
-  if (!g.attributes.uv) {
-    const cnt = g.attributes.position.count;
-    const uvs = new Float32Array(cnt * 2);
-    const pos = g.attributes.position;
-    for (let i = 0; i < cnt; i++) {
-      uvs[i * 2] = (pos.getX(i) + pos.getZ(i)) * 0.25 + 0.5;
-      uvs[i * 2 + 1] = pos.getY(i) * 0.25 + 0.5;
-    }
-    g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  }
   g = mergeVertices(g, creaseTol);
   g.computeVertexNormals();
+  if (!hadUv) computeBoxTriplanarUVs(g, 0.25);
   return g;
+}
+
+function crispArchitectural(geo) {
+  // Preserves sharp 90-degree architectural wall corners & face-aligned triplanar UVs (ZERO vertical texture stretching!)
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  g.computeVertexNormals();
+  computeBoxTriplanarUVs(g, 0.22);
+  return g;
+}
+
+function mergeArchitectural(geos) {
+  const prepped = geos.map((g) => crispArchitectural(g));
+  return mergeGeometries(prepped, false);
 }
 
 function xf(geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
@@ -466,7 +493,10 @@ const VEHICLE_MATERIALS = [
   const trimGeo = mergeSmooth([
     xf(new THREE.CapsuleGeometry(0.10, 1.42, 6, 14), 0, 0.34, -1.91, 0, 0, Math.PI / 2),
     xf(new THREE.CapsuleGeometry(0.10, 1.40, 6, 14), 0, 0.34, 1.91, 0, 0, Math.PI / 2),
-    xf(new THREE.CapsuleGeometry(0.08, 0.92, 4, 12), 0, 0.60, -1.95, 0, 0, Math.PI / 2),
+    xf(new THREE.CapsuleGeometry(0.085, 0.96, 5, 12), 0, 0.60, -1.95, 0, 0, Math.PI / 2),
+    xf(new THREE.BoxGeometry(0.92, 0.16, 0.05), 0, 0.48, -1.96),
+    xf(new THREE.BoxGeometry(0.46, 0.15, 0.04), 0, 0.36, -1.98),
+    xf(new THREE.BoxGeometry(0.46, 0.15, 0.04), 0, 0.42, 1.96),
     xf(new THREE.SphereGeometry(0.095, 12, 10), -0.92, 1.14, -1.32, 0, 0, 0, 0.7, 1.2, 0.9),
     xf(new THREE.SphereGeometry(0.095, 12, 10), 0.92, 1.14, -1.32, 0, 0, 0, 0.7, 1.2, 0.9),
   ]);
@@ -535,7 +565,13 @@ const VEHICLE_MATERIALS = [
     xf(new THREE.SphereGeometry(0.085, 12, 10), -0.90, 0.96, -0.55, 0, 0, 0, 1.1, 0.75, 0.9),
     xf(new THREE.SphereGeometry(0.085, 12, 10), 0.90, 0.96, -0.55, 0, 0, 0, 1.1, 0.75, 0.9),
   ]);
-  const grilleGeo = smoothIndexed(xf(new THREE.CapsuleGeometry(0.10, 0.95, 5, 12), 0, 0.44, -1.84, 0, 0, Math.PI / 2));
+  const grilleGeo = mergeSmooth([
+    xf(new THREE.CapsuleGeometry(0.10, 0.98, 5, 12), 0, 0.44, -1.84, 0, 0, Math.PI / 2),
+    xf(new THREE.CapsuleGeometry(0.055, 1.12, 4, 10), 0, 0.31, -1.86, 0, 0, Math.PI / 2),
+    xf(new THREE.CapsuleGeometry(0.06, 1.18, 4, 10), 0, 0.32, 1.84, 0, 0, Math.PI / 2),
+    xf(new THREE.BoxGeometry(0.46, 0.14, 0.04), 0, 0.38, -1.89),
+    xf(new THREE.BoxGeometry(0.46, 0.14, 0.04), 0, 0.56, 1.86),
+  ]);
 
   const tail = buildSculptedTaillightParts(0.58, 0.84, 1.77);
   const head = buildSculptedHeadlampParts(0.56, 0.65, -1.76);
@@ -595,28 +631,68 @@ const VEHICLE_MATERIALS = [
   const bodyPaintGeo = mergeSmooth([frontBeak, rearTail, mudguard, headCowling]);
 
   const trimGeo = mergeSmooth([
+    // Footboard & underbody chassis
     xf(new THREE.CapsuleGeometry(0.06, 0.42, 4, 10), 0, 0.27, -0.16, Math.PI / 2, 0, 0, 2.8, 1, 0.8),
-    xf(new THREE.CylinderGeometry(0.022, 0.022, 0.66, 10), 0, 1.03, -0.40, 0, 0, Math.PI / 2),
-    xf(new THREE.SphereGeometry(0.06, 10, 8), -0.31, 1.21, -0.40, 0, 0, 0, 1.0, 0.65, 0.4),
-    xf(new THREE.SphereGeometry(0.06, 10, 8), 0.31, 1.21, -0.40, 0, 0, 0, 1.0, 0.65, 0.4),
-    xf(new THREE.CapsuleGeometry(0.11, 0.52, 6, 14), 0, 0.79, 0.28, Math.PI / 2 + 0.06, 0, 0, 1.35, 1, 0.65),
-    xf(new THREE.CylinderGeometry(0.055, 0.065, 0.52, 12), 0.16, 0.30, 0.46, Math.PI / 2 - 0.15, 0, 0),
-    xf(new THREE.SphereGeometry(0.168, 16, 12), 0, 1.49, -0.02, 0, 0, 0, 0.82, 0.38, 0.88), // dark helmet visor
+    // Left-side CVT transmission belt cover + kickstarter housing + right-side muffler heatshield
+    xf(new THREE.CapsuleGeometry(0.075, 0.34, 5, 10), -0.13, 0.28, 0.36, Math.PI / 2, 0, 0, 0.75, 1.0, 0.9),
+    xf(new THREE.CylinderGeometry(0.052, 0.064, 0.52, 12), 0.16, 0.30, 0.46, Math.PI / 2 - 0.15, 0, 0),
+    // Handlebars + rubber grips + brake levers + stem mirrors
+    xf(new THREE.CylinderGeometry(0.020, 0.020, 0.68, 10), 0, 1.03, -0.40, 0, 0, Math.PI / 2),
+    xf(new THREE.CylinderGeometry(0.026, 0.026, 0.13, 10), -0.29, 1.03, -0.40, 0, 0, Math.PI / 2),
+    xf(new THREE.CylinderGeometry(0.026, 0.026, 0.13, 10), 0.29, 1.03, -0.40, 0, 0, Math.PI / 2),
+    xf(new THREE.CylinderGeometry(0.008, 0.008, 0.19, 6), -0.25, 1.12, -0.41, 0, 0, 0.32),
+    xf(new THREE.CylinderGeometry(0.008, 0.008, 0.19, 6), 0.25, 1.12, -0.41, 0, 0, -0.32),
+    xf(new THREE.SphereGeometry(0.062, 10, 8), -0.33, 1.22, -0.41, 0, 0.2, 0, 1.18, 0.62, 0.34),
+    xf(new THREE.SphereGeometry(0.062, 10, 8), 0.33, 1.22, -0.41, 0, -0.2, 0, 1.18, 0.62, 0.34),
+    // Sculpted two-tier seat + rear grab rail + rear fender & license plate bracket
+    xf(new THREE.CapsuleGeometry(0.11, 0.54, 6, 14), 0, 0.79, 0.28, Math.PI / 2 + 0.06, 0, 0, 1.35, 1, 0.65),
+    xf(new THREE.TorusGeometry(0.13, 0.016, 6, 12, Math.PI), 0, 0.83, 0.62, Math.PI / 2, 0, 0),
+    xf(new THREE.BoxGeometry(0.19, 0.24, 0.03), 0, 0.55, 0.78, 0.28, 0, 0),
+    // Dark smoked helmet visor + black helmet neck-roll ring + rear aero fin (breaks up capsule-toy look from behind!)
+    xf(new THREE.SphereGeometry(0.166, 16, 12), 0, 1.49, -0.03, 0, 0, 0, 0.86, 0.40, 0.92),
+    xf(new THREE.TorusGeometry(0.138, 0.024, 8, 16), 0, 1.38, 0.05, Math.PI / 2 + 0.12, 0, 0),
+    xf(new THREE.BoxGeometry(0.14, 0.045, 0.09), 0, 1.54, 0.17, -0.25, 0, 0),
+    // Rider backpack with shoulder straps + rider gloves & sneakers
+    xf(new THREE.BoxGeometry(0.27, 0.33, 0.15), 0, 1.16, 0.29, 0.16, 0, 0),
+    xf(new THREE.BoxGeometry(0.035, 0.34, 0.14), -0.11, 1.18, 0.16, 0.18, 0, 0),
+    xf(new THREE.BoxGeometry(0.035, 0.34, 0.14), 0.11, 1.18, 0.16, 0.18, 0, 0),
+    xf(new THREE.SphereGeometry(0.038, 8, 8), -0.28, 1.03, -0.37),
+    xf(new THREE.SphereGeometry(0.038, 8, 8), 0.28, 1.03, -0.37),
+    xf(new THREE.CapsuleGeometry(0.048, 0.13, 4, 8), -0.15, 0.32, -0.22, Math.PI / 2, 0, 0),
+    xf(new THREE.CapsuleGeometry(0.048, 0.13, 4, 8), 0.15, 0.32, -0.22, Math.PI / 2, 0, 0),
   ]);
 
   const forkGeo = mergeSmooth([
-    xf(new THREE.CylinderGeometry(0.025, 0.025, 0.54, 10), -0.08, 0.48, -0.58, -0.28, 0, 0),
-    xf(new THREE.CylinderGeometry(0.025, 0.025, 0.54, 10), 0.08, 0.48, -0.58, -0.28, 0, 0),
+    xf(new THREE.CylinderGeometry(0.024, 0.024, 0.54, 10), -0.08, 0.48, -0.58, -0.28, 0, 0),
+    xf(new THREE.CylinderGeometry(0.024, 0.024, 0.54, 10), 0.08, 0.48, -0.58, -0.28, 0, 0),
+    // Front disc brake rotor + rear shock absorber coil spring
+    xf(new THREE.CylinderGeometry(0.11, 0.11, 0.012, 14), 0.06, 0.25, -0.64, 0, 0, Math.PI / 2),
+    xf(new THREE.CylinderGeometry(0.026, 0.026, 0.28, 8), -0.11, 0.46, 0.50, 0.22, 0, 0),
+    // Reflective horizontal safety stripe across rider backpack
+    xf(new THREE.BoxGeometry(0.276, 0.036, 0.156), 0, 1.18, 0.295, 0.16, 0, 0),
   ]);
 
-  const headLamp = smoothIndexed(xf(new THREE.SphereGeometry(0.085, 14, 10), 0, 0.72, -0.75, 0, 0, 0, 1.35, 0.8, 0.5));
-  const tailLamp = smoothIndexed(xf(new THREE.CapsuleGeometry(0.036, 0.12, 5, 12), 0, 0.75, 0.77, 0, 0, Math.PI / 2));
+  const headLamp = mergeSmooth([
+    xf(new THREE.SphereGeometry(0.075, 14, 10), -0.065, 0.72, -0.74, 0, 0.15, 0, 1.1, 0.72, 0.5),
+    xf(new THREE.SphereGeometry(0.075, 14, 10), 0.065, 0.72, -0.74, 0, -0.15, 0, 1.1, 0.72, 0.5),
+  ]);
+  const tailLamp = mergeSmooth([
+    xf(new THREE.CapsuleGeometry(0.034, 0.13, 5, 12), 0, 0.75, 0.77, 0, 0, Math.PI / 2),
+    xf(new THREE.SphereGeometry(0.022, 8, 6), -0.09, 0.74, 0.75),
+    xf(new THREE.SphereGeometry(0.022, 8, 6), 0.09, 0.74, 0.75),
+  ]);
 
-  // Rider Jacket + Helmet with real glTF Blendshape (MorphTarget 0: braking/accelerating lean & head nod!)
+  // Sculpted Rider Torso + Collar + Shoulders + Bent Upper/Forearms with glTF Blendshape!
   const jacketGeo = mergeSmooth([
-    xf(new THREE.CapsuleGeometry(0.185, 0.35, 8, 16), 0, 1.13, 0.12, 0.16, 0, 0),
-    xf(new THREE.CapsuleGeometry(0.058, 0.34, 6, 12), -0.22, 1.11, -0.14, 1.12, 0.18, 0),
-    xf(new THREE.CapsuleGeometry(0.058, 0.34, 6, 12), 0.22, 1.11, -0.14, 1.12, -0.18, 0),
+    xf(new THREE.CapsuleGeometry(0.165, 0.34, 8, 16), 0, 1.12, 0.11, 0.18, 0, 0, 1.16, 1.0, 0.84),
+    // Distinct broad shoulders + jacket collar
+    xf(new THREE.CapsuleGeometry(0.068, 0.30, 6, 12), 0, 1.29, 0.07, 0, 0, Math.PI / 2),
+    xf(new THREE.CylinderGeometry(0.078, 0.092, 0.08, 12), 0, 1.35, 0.05, 0.12, 0, 0),
+    // Upper arms (shoulder to elbow) + Forearms (elbow to handlebar grips)
+    xf(new THREE.CapsuleGeometry(0.052, 0.21, 6, 10), -0.21, 1.20, -0.03, 0.72, 0.18, -0.15),
+    xf(new THREE.CapsuleGeometry(0.052, 0.21, 6, 10), 0.21, 1.20, -0.03, 0.72, -0.18, 0.15),
+    xf(new THREE.CapsuleGeometry(0.045, 0.22, 6, 10), -0.26, 1.07, -0.23, 1.38, 0.12, 0),
+    xf(new THREE.CapsuleGeometry(0.045, 0.22, 6, 10), 0.26, 1.07, -0.23, 1.38, -0.12, 0),
   ]);
   const jPos = jacketGeo.attributes.position;
   const jacketMorph = new Float32Array(jPos.count * 3);
@@ -701,95 +777,157 @@ const ARCH_MATERIALS = [
   { name: 'CanopyAccent', pbrMetallicRoughness: { baseColorFactor: [0.14, 0.42, 0.68, 1], metallicFactor: 0.30, roughnessFactor: 0.38 } },
 ];
 
-function buildCorrugatedGableRoof(w, d, h, yBase) {
-  // True 3D sinusoidal corrugated Indonesian clay roof tiles (genteng gelombang)!
-  const segX = 36, segZ = 14;
+function buildSolidCorrugatedGableRoof(w, d, h, yBase, thickness = 0.14) {
+  // Solid 3D corrugated Indonesian clay roof (top wavy tiles + solid soffit underside + fascia boards) — ZERO hollow/floating gaps from side view!
+  const segX = 32, segZ = 12;
   const parts = [];
+  const slopeLen = Math.hypot(d * 0.5, h);
+  const slopeAng = Math.atan2(h, d * 0.5);
+
   for (const side of [-1, 1]) {
-    const g = new THREE.PlaneGeometry(w, Math.hypot(d * 0.5, h), segX, segZ);
-    const pos = g.attributes.position;
+    const gTop = new THREE.PlaneGeometry(w, slopeLen, segX, segZ);
+    const pos = gTop.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const px = pos.getX(i);
-      const wave = Math.sin(px * 15.0) * 0.032; // wavy clay tile ribs!
-      pos.setZ(i, wave);
+      pos.setZ(i, Math.sin(px * 15.0) * 0.032 + thickness * 0.5);
     }
-    g.computeVertexNormals();
-    const slopeAng = Math.atan2(h, d * 0.5);
-    const panel = xf(
-      g,
-      0,
-      yBase + h * 0.5,
-      side * (d * 0.25),
-      side > 0 ? -(Math.PI / 2 - slopeAng) : -(Math.PI / 2 + slopeAng),
-      0,
-      0
+    gTop.computeVertexNormals();
+
+    // Underside soffit plane (flipped normal so looking from below/side is 100% solid!)
+    const gBot = new THREE.PlaneGeometry(w, slopeLen, 4, 2);
+    gBot.rotateY(Math.PI);
+    gBot.translate(0, 0, -thickness * 0.5);
+    gBot.computeVertexNormals();
+
+    const rx = side > 0 ? -(Math.PI / 2 - slopeAng) : -(Math.PI / 2 + slopeAng);
+    parts.push(
+      xf(gTop, 0, yBase + h * 0.5, side * (d * 0.25), rx, 0, 0),
+      xf(gBot, 0, yBase + h * 0.5, side * (d * 0.25), rx, 0, 0)
     );
-    parts.push(panel);
   }
-  // Rounded ridge cap (nok/bubungan genteng)
-  parts.push(xf(new THREE.CylinderGeometry(0.11, 0.11, w + 0.15, 12), 0, yBase + h + 0.04, 0, 0, 0, Math.PI / 2));
+  // Front & rear eave fascia strips + rounded ridge cap (nok genteng)
+  parts.push(
+    xf(new THREE.BoxGeometry(w, thickness * 1.2, 0.10), 0, yBase + 0.02, d * 0.5),
+    xf(new THREE.BoxGeometry(w, thickness * 1.2, 0.10), 0, yBase + 0.02, -d * 0.5),
+    xf(new THREE.CylinderGeometry(0.12, 0.12, w + 0.12, 12), 0, yBase + h + 0.05, 0, 0, 0, Math.PI / 2)
+  );
   return mergeSmooth(parts);
 }
 
-(function buildCipondohHouseGLB() {
-  const W = 11.4, D = 8.6, H = 3.7;
-  const mainW = 7.6;
+function buildClosedGablePrism(w, d, h, xCenter, yBase, zCenter) {
+  // Solid triangular masonry gable wall filling the exact triangle between yBase and the pitched roof!
+  const shape = new THREE.Shape();
+  shape.moveTo(-d * 0.5, 0);
+  shape.lineTo(d * 0.5, 0);
+  shape.lineTo(0, h);
+  shape.closePath();
+  const extrude = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false });
+  // Extrude is in XY extruded along +Z (0..w). Rotate +PI/2 around Y so X spans [-w/2..+w/2] and triangle spans Z [-d/2..+d/2]!
+  extrude.translate(0, 0, -w * 0.5);
+  extrude.rotateY(Math.PI / 2);
+  return xf(extrude, xCenter, yBase, zCenter);
+}
 
-  // Main walls + gable triangular pediments + masonry fence pillars
-  const gableTri = new THREE.CylinderGeometry(0.01, mainW * 0.5, 2.05, 4);
-  const wallGeo = mergeSmooth([
-    xf(new THREE.BoxGeometry(mainW, H, D), -1.5, H * 0.5, -D * 0.5),
-    xf(new THREE.BoxGeometry(W + 1.6, 0.58, 0.24), 0, 0.29, 3.0),
-    xf(new THREE.BoxGeometry(0.40, 1.62, 0.40), -W * 0.48, 0.81, 3.0),
-    xf(new THREE.BoxGeometry(0.40, 1.62, 0.40), 0.2, 0.81, 3.0),
-    xf(new THREE.BoxGeometry(0.40, 1.62, 0.40), W * 0.48, 0.81, 3.0),
-    // Concrete bridge slab across neighborhood drainage ditch!
-    xf(new THREE.BoxGeometry(W + 1.8, 0.14, D + 4.4), 0, 0.07, -D * 0.5 + 1.3),
+(function buildCipondohHouseGLB() {
+  // Strictly symmetric lot depth Z in [-4.20 .. +4.20] so parseBinaryGLB centering shifts Z by 0.00m!
+  // Front fence sits cleanly at local z = +4.00m (never protrudes into the roadway!).
+  const W = 11.2, H = 3.55;
+  const mainW = 7.4, mainD = 5.6, mainZ = -1.1; // spans z = -3.9 .. +1.7
+  const porchW = 4.0, porchD = 2.0, porchZ = 1.9; // spans z = +0.9 .. +2.9
+
+  const wallGeo = mergeArchitectural([
+    // Main house masonry block + closed triangular gable walls (crisp architectural normals & triplanar UVs — ZERO stretched stripes!)
+    xf(new THREE.BoxGeometry(mainW, H, mainD), -1.4, H * 0.5, mainZ),
+    buildClosedGablePrism(mainW - 0.08, mainD, 1.85, -1.4, H - 0.04, mainZ),
+    // Side room wing (behind carport)
+    xf(new THREE.BoxGeometry(3.4, 3.15, 4.2), 3.6, 1.575, -1.8),
+    buildClosedGablePrism(3.32, 4.2, 1.05, 3.6, 3.10, -1.8),
+    // Raised plinth & porch step + front courtyard
+    xf(new THREE.BoxGeometry(W + 0.6, 0.14, 8.4), 0, 0.07, 0.0),
+    xf(new THREE.BoxGeometry(porchW + 0.3, 0.26, porchD + 0.2), -1.5, 0.13, porchZ - 0.1),
+    // Front low masonry fence wall, planter box & gate pillars with caps at z = +4.00
+    xf(new THREE.BoxGeometry(W + 0.4, 0.56, 0.22), 0, 0.28, 4.00),
+    xf(new THREE.BoxGeometry(3.8, 0.44, 0.55), -2.4, 0.22, 3.65),
+    xf(new THREE.BoxGeometry(0.42, 1.62, 0.42), -W * 0.48, 0.81, 4.00),
+    xf(new THREE.BoxGeometry(0.42, 1.62, 0.42), 0.35, 0.81, 4.00),
+    xf(new THREE.BoxGeometry(0.42, 1.62, 0.42), W * 0.48, 0.81, 4.00),
   ]);
 
   const roofGeo = mergeSmooth([
-    xf(buildCorrugatedGableRoof(mainW + 1.1, D + 1.1, 2.15, H), -1.5, 0, -D * 0.5),
-    xf(buildCorrugatedGableRoof(4.2, 2.3, 0.72, 2.85), -1.5, 0, 0.95),
+    xf(buildSolidCorrugatedGableRoof(mainW + 0.9, mainD + 0.9, 1.92, H - 0.05), -1.4, 0, mainZ),
+    xf(buildSolidCorrugatedGableRoof(3.8, 4.7, 1.12, 3.08), 3.6, 0, -1.8),
+    xf(buildSolidCorrugatedGableRoof(porchW + 0.4, porchD + 0.5, 0.68, 2.76), -1.5, 0, porchZ),
   ]);
 
-  const trimGeo = mergeSmooth([
-    // Sculpted round classical porch columns with bases & capitals!
-    xf(new THREE.CylinderGeometry(0.13, 0.15, 2.75, 14), -3.1, 1.38, 1.85),
-    xf(new THREE.CylinderGeometry(0.13, 0.15, 2.75, 14), 0.1, 1.38, 1.85),
-    xf(new THREE.BoxGeometry(mainW + 1.12, 0.16, D + 1.12), -1.5, H - 0.04, -D * 0.5),
-    // Molded window frames
-    xf(new THREE.BoxGeometry(1.72, 1.42, 0.14), -0.35, 1.62, 0.04),
-    xf(new THREE.BoxGeometry(1.22, 1.42, 0.14), -3.45, 1.62, 0.04),
+  const trimGeo = mergeArchitectural([
+    // Classical porch columns + bases & capitals
+    xf(new THREE.CylinderGeometry(0.13, 0.15, 2.78, 14), -3.1, 1.39, 2.72),
+    xf(new THREE.CylinderGeometry(0.13, 0.15, 2.78, 14), 0.1, 1.39, 2.72),
+    xf(new THREE.BoxGeometry(0.36, 0.18, 0.36), -3.1, 0.22, 2.72),
+    xf(new THREE.BoxGeometry(0.36, 0.18, 0.36), 0.1, 0.22, 2.72),
+    // Gate pillar stone caps
+    xf(new THREE.BoxGeometry(0.52, 0.10, 0.52), -W * 0.48, 1.66, 4.00),
+    xf(new THREE.BoxGeometry(0.52, 0.10, 0.52), 0.35, 1.66, 4.00),
+    xf(new THREE.BoxGeometry(0.52, 0.10, 0.52), W * 0.48, 1.66, 4.00),
+    // Cornice trim band + concrete window sunshades (topi beton), sills, & 3D window mullions!
+    xf(new THREE.BoxGeometry(mainW + 0.24, 0.16, mainD + 0.24), -1.4, H - 0.06, mainZ),
+    xf(new THREE.BoxGeometry(1.72, 1.42, 0.14), -0.30, 1.62, 1.72),
+    xf(new THREE.BoxGeometry(1.92, 0.10, 0.38), -0.30, 2.38, 1.84), // sunshade eyebrow
+    xf(new THREE.BoxGeometry(1.84, 0.08, 0.26), -0.30, 0.90, 1.80), // window sill
+    xf(new THREE.BoxGeometry(0.06, 1.36, 0.18), -0.30, 1.62, 1.75), // vertical mullion
+    xf(new THREE.BoxGeometry(1.62, 0.05, 0.18), -0.30, 1.68, 1.75), // horizontal transom
+    xf(new THREE.BoxGeometry(1.22, 1.42, 0.14), -3.35, 1.62, 1.72),
+    xf(new THREE.BoxGeometry(1.42, 0.10, 0.36), -3.35, 2.38, 1.84),
+    xf(new THREE.BoxGeometry(0.05, 1.34, 0.18), -3.35, 1.62, 1.75),
+    // Side-wall & carport windows with 3D frames + outdoor split-AC condenser unit!
+    xf(new THREE.BoxGeometry(1.34, 1.28, 0.14), 3.60, 1.60, 0.32),
+    xf(new THREE.BoxGeometry(1.52, 0.09, 0.34), 3.60, 2.28, 0.42),
+    xf(new THREE.BoxGeometry(0.14, 1.24, 1.36), -5.12, 1.65, -0.80),
+    xf(new THREE.BoxGeometry(0.14, 1.24, 1.36), 5.32, 1.60, -1.75),
+    xf(new THREE.BoxGeometry(0.76, 0.52, 0.30), 0.72, 2.62, 1.86), // AC outdoor unit
   ]);
 
-  const glassGeo = mergeSmooth([
-    xf(new THREE.BoxGeometry(1.52, 1.24, 0.16), -0.35, 1.62, 0.04),
-    xf(new THREE.BoxGeometry(1.02, 1.24, 0.16), -3.45, 1.62, 0.04),
+  const glassGeo = mergeArchitectural([
+    xf(new THREE.BoxGeometry(1.50, 1.24, 0.16), -0.30, 1.62, 1.73),
+    xf(new THREE.BoxGeometry(1.04, 1.24, 0.16), -3.35, 1.62, 1.73),
+    xf(new THREE.BoxGeometry(1.16, 1.12, 0.16), 3.60, 1.60, 0.33),
+    xf(new THREE.BoxGeometry(0.16, 1.08, 1.18), -5.13, 1.65, -0.80),
+    xf(new THREE.BoxGeometry(0.16, 1.08, 1.18), 5.33, 1.60, -1.75),
   ]);
 
-  const doorGeo = smoothIndexed(xf(new THREE.BoxGeometry(1.02, 2.22, 0.12), -1.95, 1.14, 0.04));
+  const doorGeo = mergeArchitectural([
+    xf(new THREE.BoxGeometry(1.02, 2.20, 0.12), -1.90, 1.12, 1.72),
+    xf(new THREE.BoxGeometry(0.76, 0.82, 0.16), -1.90, 1.60, 1.73),
+    xf(new THREE.BoxGeometry(0.76, 0.72, 0.16), -1.90, 0.66, 1.73),
+  ]);
 
-  // Curved polycarbonate carport canopy + tubular steel frame + iron fence pickets
+  // Tubular carport posts + iron fence pickets at z = +4.00
   const ironParts = [
-    xf(new THREE.CylinderGeometry(0.06, 0.06, 2.75, 10), 4.1, 1.38, 1.8),
-    xf(new THREE.CylinderGeometry(0.06, 0.06, 2.75, 10), 4.1, 1.38, -2.2),
-    xf(new THREE.BoxGeometry(W + 1.2, 0.06, 0.06), 0, 1.38, 3.0),
-    xf(new THREE.BoxGeometry(W + 1.2, 0.06, 0.06), 0, 0.68, 3.0),
+    xf(new THREE.CylinderGeometry(0.06, 0.06, 2.68, 10), 1.9, 1.34, 3.55),
+    xf(new THREE.CylinderGeometry(0.06, 0.06, 2.68, 10), 5.1, 1.34, 3.55),
+    xf(new THREE.BoxGeometry(W + 0.2, 0.06, 0.06), 0, 1.36, 4.00),
+    xf(new THREE.BoxGeometry(W + 0.2, 0.06, 0.06), 0, 0.66, 4.00),
   ];
-  for (let fx = -5.2; fx <= 5.2; fx += 0.36) {
-    ironParts.push(xf(new THREE.CylinderGeometry(0.018, 0.018, 0.92, 6), fx, 1.02, 3.0));
+  for (let fx = -5.1; fx <= 5.1; fx += 0.38) {
+    ironParts.push(xf(new THREE.CylinderGeometry(0.018, 0.018, 0.88, 6), fx, 1.00, 4.00));
   }
   const ironGeo = mergeSmooth(ironParts);
 
-  // Curved arched carport roof!
-  const cpGeo = new THREE.PlaneGeometry(3.8, 4.8, 14, 4);
+  // Gentle arched carport canopy (seated cleanly on the 2 front posts & side wing!)
+  const cpGeo = new THREE.PlaneGeometry(3.6, 3.8, 12, 4);
   const cpPos = cpGeo.attributes.position;
   for (let i = 0; i < cpPos.count; i++) {
-    const u = cpPos.getX(i) / 1.9;
-    cpPos.setZ(i, (1 - u * u) * 0.34);
+    const u = cpPos.getX(i) / 1.8;
+    cpPos.setZ(i, (1 - u * u) * 0.24);
   }
   cpGeo.computeVertexNormals();
-  const canopyGeo = smoothIndexed(xf(cpGeo, 3.4, 2.82, -0.2, -Math.PI / 2 + 0.06, 0, 0));
+  const cpBot = cpGeo.clone();
+  cpBot.rotateY(Math.PI);
+  cpBot.translate(0, 0, -0.04);
+  const canopyGeo = mergeSmooth([
+    xf(cpGeo, 3.5, 2.72, 1.95, -Math.PI / 2 + 0.08, 0, 0),
+    xf(cpBot, 3.5, 2.72, 1.95, -Math.PI / 2 + 0.08, 0, 0),
+  ]);
 
   exportSceneToGLB(
     [
@@ -817,21 +955,33 @@ function buildCorrugatedGableRoof(w, d, h, yBase) {
 // ============================================================================
 (function buildJakartaRukoGLB() {
   const W = 18.6, H = 10.8, D = 9.0;
-  const wallGeo = mergeSmooth([
+  const wallGeo = mergeArchitectural([
     xf(new THREE.BoxGeometry(W, H, D), 0, H * 0.5, -D * 0.5),
     xf(new THREE.BoxGeometry(W + 0.4, 0.22, 2.5), 0, 0.11, 1.25),
+    // Rooftop elevator/stair bulkhead + parapet side fins
+    xf(new THREE.BoxGeometry(3.4, 1.65, 3.2), -W * 0.24, H + 0.82, -D * 0.45),
+    xf(new THREE.BoxGeometry(0.32, H + 0.4, 0.85), -W * 0.5 + 0.16, (H + 0.4) * 0.5, 0.35),
+    xf(new THREE.BoxGeometry(0.32, H + 0.4, 0.85), W * 0.5 - 0.16, (H + 0.4) * 0.5, 0.35),
   ]);
 
   const trimParts = [
-    xf(new THREE.BoxGeometry(W + 0.45, 0.34, 1.1), 0, 3.55, 0.45),
-    xf(new THREE.BoxGeometry(W + 0.45, 0.34, 1.1), 0, 7.15, 0.45),
-    xf(new THREE.BoxGeometry(W + 0.55, 0.42, 1.25), 0, H + 0.2, 0.5),
+    xf(new THREE.BoxGeometry(W + 0.45, 0.34, 1.15), 0, 3.55, 0.48),
+    xf(new THREE.BoxGeometry(W + 0.45, 0.34, 1.15), 0, 7.15, 0.48),
+    xf(new THREE.BoxGeometry(W + 0.60, 0.46, 1.30), 0, H + 0.22, 0.52),
+    // Center bay vertical pilaster + 4 outdoor AC condenser units with brackets!
+    xf(new THREE.BoxGeometry(0.42, H, 0.46), 0, H * 0.5, 0.18),
+    xf(new THREE.BoxGeometry(0.82, 0.54, 0.34), -W * 0.38, 5.4, 0.26),
+    xf(new THREE.BoxGeometry(0.82, 0.54, 0.34), W * 0.12, 5.4, 0.26),
+    xf(new THREE.BoxGeometry(0.82, 0.54, 0.34), -W * 0.12, 8.9, 0.26),
+    xf(new THREE.BoxGeometry(0.82, 0.54, 0.34), W * 0.38, 8.9, 0.26),
   ];
   for (const px of [-W * 0.5 + 0.3, 0, W * 0.5 - 0.3]) {
-    // Rounded bevel-chamfered octagonal concrete pillars!
-    trimParts.push(xf(new THREE.CylinderGeometry(0.28, 0.30, 3.4, 12), px, 1.72, 2.05));
+    trimParts.push(
+      xf(new THREE.CylinderGeometry(0.28, 0.30, 3.4, 12), px, 1.72, 2.05),
+      xf(new THREE.BoxGeometry(0.72, 0.22, 0.72), px, 0.22, 2.05)
+    );
   }
-  const trimGeo = mergeSmooth(trimParts);
+  const trimGeo = mergeArchitectural(trimParts);
 
   // Curved polycarbonate storefront canopies + smooth 24-seg domed rooftop water tank!
   const awParts = [];
@@ -872,5 +1022,123 @@ function buildCorrugatedGableRoof(w, d, h, yBase) {
     ],
     ARCH_MATERIALS,
     path.join(outDir, 'jakarta-ruko.glb')
+  );
+})();
+
+// ============================================================================
+// 7. SCULPTED PT SWADHARMA DUTA DATA OFFICE BUILDING GLB (sdd-office.glb)
+//    Recreated from user's real photo sdd_ref.jpeg:
+//    - 4.5-story reflective blue curtain-wall glass facade with protruding central 3-window tower frame
+//    - Dark charcoal-grey aluminum composite pilasters, horizontal spandrel fins & deep chamfered mullions
+//    - Recessed ground-floor lobby/garage portal + cantilevered frosted-glass & steel entrance canopy with diagonal tie-rods
+//    - White top fascia crown panel for SDD) logo + mounted split-AC outdoor units
+// ============================================================================
+(function buildSddOfficeGLB() {
+  const SDD_MATS = [
+    { name: 'CharcoalAlum', pbrMetallicRoughness: { baseColorFactor: [0.20, 0.23, 0.27, 1], metallicFactor: 0.48, roughnessFactor: 0.36 } },
+    { name: 'BlueCurtainGlass', pbrMetallicRoughness: { baseColorFactor: [0.09, 0.24, 0.38, 1], metallicFactor: 0.86, roughnessFactor: 0.08 } },
+    { name: 'ConcreteSide', pbrMetallicRoughness: { baseColorFactor: [0.76, 0.78, 0.81, 1], metallicFactor: 0.04, roughnessFactor: 0.84 } },
+    { name: 'LightFascia', pbrMetallicRoughness: { baseColorFactor: [0.89, 0.91, 0.94, 1], metallicFactor: 0.12, roughnessFactor: 0.42 } },
+    { name: 'FrostedCanopy', pbrMetallicRoughness: { baseColorFactor: [0.72, 0.84, 0.92, 1], metallicFactor: 0.35, roughnessFactor: 0.18 } },
+    { name: 'LobbyDark', pbrMetallicRoughness: { baseColorFactor: [0.06, 0.08, 0.11, 1], metallicFactor: 0.25, roughnessFactor: 0.55 } },
+  ];
+
+  // Symmetric Z footprint [-6.5 .. +6.5] so front curtain wall sits predictably at z = +4.2 and canopy extends to +6.5!
+  const W = 23.0, H = 16.4, D = 9.6, zCenter = -1.2; // main block spans z = -6.0 .. +3.6
+  const zFront = zCenter + D * 0.5; // +3.6
+
+  // Side/rear masonry core + rooftop parapet & mechanical penthouse
+  const concreteParts = [
+    xf(new THREE.BoxGeometry(W - 0.6, H - 0.4, D - 0.6), 0, (H - 0.4) * 0.5, zCenter - 0.2),
+    xf(new THREE.BoxGeometry(7.5, 1.9, 4.6), 0, H + 0.85, zCenter - 0.6),
+    // Ground floor raised granite plinth & lobby steps
+    xf(new THREE.BoxGeometry(W + 0.8, 0.28, D + 3.2), 0, 0.14, zCenter + 1.1),
+  ];
+
+  // Protruding central 3-bay tower frame (x in [-4.4 .. +4.4], protrudes +0.62m forward to zFront + 0.62)
+  const alumParts = [];
+  // Rounded/chamfered vertical composite pilasters across Left Wing, Center Protruding Frame, Right Wing
+  const pilasterX = [-11.2, -7.8, -4.4, 4.4, 7.8, 11.2];
+  for (const px of pilasterX) {
+    const isCenterEdge = Math.abs(Math.abs(px) - 4.4) < 0.1;
+    const pz = isCenterEdge ? zFront + 0.36 : zFront + 0.12;
+    const pd = isCenterEdge ? 0.92 : 0.55;
+    alumParts.push(
+      xf(new THREE.BoxGeometry(0.68, H + (isCenterEdge ? 0.9 : 0.2), pd), px, (H + (isCenterEdge ? 0.9 : 0.2)) * 0.5, pz),
+      // Beveled cylindrical edge moulding so columns catch specular highlights instead of looking boxy!
+      xf(new THREE.CylinderGeometry(0.16, 0.16, H + (isCenterEdge ? 0.9 : 0.2), 12), px - Math.sign(px || 1) * 0.28, H * 0.5, pz + pd * 0.46)
+    );
+  }
+  // Fine vertical window mullions inside each bay
+  for (const mx of [-9.5, -6.1, -1.5, 1.5, 6.1, 9.5]) {
+    const inCtr = Math.abs(mx) < 4.0;
+    alumParts.push(
+      xf(new THREE.BoxGeometry(0.14, H - 3.6, 0.22), mx, 3.6 + (H - 3.6) * 0.5, inCtr ? zFront + 0.54 : zFront + 0.18)
+    );
+  }
+  // Horizontal floor spandrel beams (L2, L3, L4, Roof crown)
+  for (const fy of [3.75, 7.45, 11.15, 14.85, H + 0.05]) {
+    // Left & right wing spandrels
+    alumParts.push(
+      xf(new THREE.BoxGeometry(6.9, 0.56, 0.48), -7.8, fy, zFront + 0.12),
+      xf(new THREE.BoxGeometry(6.9, 0.56, 0.48), 7.8, fy, zFront + 0.12),
+      // Center protruding bay spandrel
+      xf(new THREE.BoxGeometry(9.4, 0.62, 0.88), 0, fy, zFront + 0.36)
+    );
+  }
+  // Center tower upper crown architrave above SDD fascia
+  alumParts.push(
+    xf(new THREE.BoxGeometry(9.6, 0.52, 1.02), 0, H + 0.85, zFront + 0.42),
+    // Cantilevered steel canopy I-beams + diagonal suspension tie-rods (like sdd_ref.jpeg!)
+    xf(new THREE.BoxGeometry(9.2, 0.18, 2.75), 0, 3.68, zFront + 1.82),
+    xf(new THREE.CylinderGeometry(0.035, 0.035, 2.85, 8), -3.8, 4.65, zFront + 1.75, 0.76, 0, 0),
+    xf(new THREE.CylinderGeometry(0.035, 0.035, 2.85, 8), 3.8, 4.65, zFront + 1.75, 0.76, 0, 0),
+    xf(new THREE.CylinderGeometry(0.035, 0.035, 2.85, 8), 0.0, 4.65, zFront + 1.75, 0.76, 0, 0),
+    // Ground-floor dark steel columns framing the recessed lobby entrance
+    xf(new THREE.CylinderGeometry(0.22, 0.22, 3.65, 14), -3.9, 1.82, zFront + 0.52),
+    xf(new THREE.CylinderGeometry(0.22, 0.22, 3.65, 14), 3.9, 1.82, zFront + 0.52)
+  );
+
+  // Reflective blue curtain-wall glass planes (Wings + Protruding Center Tower)
+  const glassParts = [
+    xf(new THREE.BoxGeometry(6.6, H - 3.9, 0.16), -7.8, 3.8 + (H - 3.9) * 0.5, zFront + 0.05),
+    xf(new THREE.BoxGeometry(6.6, H - 3.9, 0.16), 7.8, 3.8 + (H - 3.9) * 0.5, zFront + 0.05),
+    xf(new THREE.BoxGeometry(8.6, 11.0, 0.18), 0, 3.8 + 5.5, zFront + 0.46),
+    // Ground floor side glass windows
+    xf(new THREE.BoxGeometry(5.8, 2.9, 0.14), -7.8, 1.85, zFront - 0.08),
+    xf(new THREE.BoxGeometry(5.8, 2.9, 0.14), 7.8, 1.85, zFront - 0.08),
+  ];
+
+  // Top center light-grey/white fascia panel (for SDD) swoosh logo) + outdoor AC condenser units on left pilaster
+  const fasciaParts = [
+    xf(new THREE.BoxGeometry(8.4, 1.55, 0.24), 0, 15.65, zFront + 0.68),
+    xf(new THREE.BoxGeometry(0.82, 0.56, 0.34), -4.55, 2.85, zFront + 0.88),
+    xf(new THREE.BoxGeometry(0.82, 0.56, 0.34), -4.55, 2.15, zFront + 0.88),
+  ];
+
+  // Frosted blue-tinted glass canopy panel sitting inside the cantilevered steel frame
+  const canopyGeo = smoothIndexed(xf(new THREE.BoxGeometry(8.9, 0.09, 2.55), 0, 3.74, zFront + 1.82));
+
+  // Recessed dark lobby & basement/garage shadow portal at ground center
+  const lobbyGeo = mergeSmooth([
+    xf(new THREE.BoxGeometry(7.6, 3.55, 1.8), 0, 1.85, zFront - 0.85),
+  ]);
+
+  exportSceneToGLB(
+    [
+      {
+        name: 'SddOfficeBuilding',
+        parts: [
+          { geo: mergeArchitectural(alumParts), matIdx: 0 },
+          { geo: mergeArchitectural(glassParts), matIdx: 1 },
+          { geo: mergeArchitectural(concreteParts), matIdx: 2 },
+          { geo: mergeArchitectural(fasciaParts), matIdx: 3 },
+          { geo: canopyGeo, matIdx: 4 },
+          { geo: mergeArchitectural([lobbyGeo]), matIdx: 5 },
+        ],
+      },
+    ],
+    SDD_MATS,
+    path.join(outDir, 'sdd-office.glb')
   );
 })();

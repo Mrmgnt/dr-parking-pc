@@ -1,0 +1,32 @@
+{
+  "name": "roof_metal",
+  "description": "Atap seng gelombang abu + karat ringan + sekrup",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    3,
+    3
+  ],
+  "world_size_m_per_tile": [
+    9,
+    9
+  ],
+  "roughness_base": 0.55,
+  "metalness_base": 0.65,
+  "normal_scale_suggestion": 1.0,
+  "notes": "Ridge vertikal tekstur; metalness 0.65.",
+  "prototype": true,
+  "license": "Original photorealistic recreate (AI-generated + procedural detail, Muse quota); inspired by real Tangerang/Cililitan streetscape, no Google imagery, no brand logos.",
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, edge crossfade applied"
+}

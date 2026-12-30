@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>Dr Parking ID — Simulasi Parkir &amp; Jalan Indonesia</title>
+<title>Dr Parking ID · Car simulator by MagnetDev</title>
 <link rel="stylesheet" href="/src/styles.css" />
 </head>
 <body>
@@ -86,6 +86,10 @@
 <rect x="82" y="46" width="24" height="11" rx="3" fill="#e08a1e"/>
 <path d="M46 50 Q62 50 66 38" stroke="#2fe05c" stroke-width="3.5" fill="none"/>
 <path d="M60 35 L67 36 L64 43 Z" fill="#2fe05c"/></symbol>
+<symbol id="map-freeroam" viewBox="0 0 120 72">
+<rect x="4" y="6" width="112" height="60" rx="8" fill="#1d2733"/>
+<path d="M22 36 C22 18 48 14 60 28 C72 42 98 38 98 24 C98 12 76 14 60 36 C44 58 22 54 22 36 Z" fill="none" stroke="#2fe05c" stroke-width="6" stroke-linecap="round"/>
+<circle cx="34" cy="24" r="5" fill="#ffb03a"/><circle cx="88" cy="48" r="5" fill="#3da5ff"/></symbol>
 <symbol id="icon-keyboard" viewBox="0 0 24 24">
 <rect x="2" y="6" width="20" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
 <g fill="currentColor"><rect x="5" y="9" width="2.6" height="2.2" rx=".6"/><rect x="9" y="9" width="2.6" height="2.2" rx=".6"/><rect x="13" y="9" width="2.6" height="2.2" rx=".6"/><rect x="17" y="9" width="2.4" height="2.2" rx=".6"/><rect x="7" y="13.4" width="10" height="2.2" rx=".6"/></g></symbol>
@@ -94,28 +98,38 @@
 
 <!-- HUD -->
 <div class="hud" id="topLeft">
-  <button id="pauseBtn" aria-label="Pause">❚❚</button>
+  <button id="pauseBtn" type="button" aria-label="Pause">❚❚</button>
   <div id="stageLabel" class="chunky">STAGE 11</div>
-  <button id="levelBtn" aria-label="Pindah level">LEVEL ▾</button>
+  <button id="levelBtn" type="button" aria-label="Pindah level">LEVEL ▾</button>
+</div>
+<div class="hud hidden" id="minimapWrap" role="region" aria-label="Minimap navigasi kota (klik untuk ganti orientasi)">
+  <canvas id="minimapCanvas" width="160" height="160"></canvas>
+  <div id="minimapFooter">
+    <span id="minimapTraffic" class="mmBadge lancar">Lalu lintas: LANCAR</span>
+    <span id="minimapOrient">HEAD-UP</span>
+  </div>
 </div>
 <div class="hud" id="topRight">
   <div id="wallet" class="chunky"><span><span class="gem"></span>0</span><span>23175<span class="coin"></span></span></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
-    <button id="gfxBtn" aria-label="10-Point Graphics Pipeline (F3)">⚙ GFX</button>
-    <button id="timeBtn" aria-label="Ganti suasana waktu (T)">☀ SIANG</button>
-    <button id="keymapBtn">⌨ Key mapping</button>
-    <button id="fullscreenBtn" aria-label="Fullscreen">⛶ Fullscreen</button>
+    <button id="bgmBtn" type="button" aria-label="Musik latar (M)" aria-pressed="true">BGM: ON</button>
+    <button id="gfxBtn" type="button" aria-label="10-Point Graphics Pipeline (F3)">⚙ GFX</button>
+    <button id="timeBtn" type="button" aria-label="Ganti suasana waktu (T)">☀ SIANG</button>
+    <button id="keymapBtn" type="button">⌨ Key mapping</button>
+    <button id="fullscreenBtn" type="button" aria-label="Fullscreen">⛶ Fullscreen</button>
   </div>
 </div>
-<div id="watermark">MagnetDev</div>
+<div id="watermark">Car simulator by MagnetDev</div>
 <div class="hud hidden" id="fsToast" role="status"></div>
+<div class="hud hidden" id="voiceToast" role="status" aria-live="polite"></div>
 <button class="hud" id="camBtn" aria-label="Ganti kamera (C)">
   <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="rgba(255,255,255,.25)"/><circle cx="12" cy="13" r="3.6" fill="#fff" stroke="none"/></svg>
 </button>
 <div class="hud" id="camLabel">Kamera: atas miring · C</div>
-<div class="hud" id="signalBtns" role="group" aria-label="Sein kiri kanan">
+<div class="hud" id="signalBtns" role="group" aria-label="Sein kiri kanan dan klakson">
   <button class="signalBtn" id="signalBtnL" aria-label="Sein kiri (Z)">◀</button>
   <button class="signalBtn" id="signalBtnR" aria-label="Sein kanan (X)">▶</button>
+  <button class="signalBtn" id="hornBtn" aria-label="Klakson (Space)" title="Klakson (Space)">📯</button>
 </div>
 <div class="hud hidden" id="signalHud" aria-hidden="true"><span class="signalArrow" id="signalLeft">◀</span><span class="signalArrow" id="signalRight">▶</span></div>
 
@@ -146,10 +160,10 @@
   <div class="gearLetter" data-gear="D" style="top:87%">D</div>
   <div id="gearKnob" style="top:87%"></div>
 </div>
-<button class="hud" id="epbBtn" type="button" aria-label="Rem Tangan / EPB (Space)" aria-pressed="false"><span>EPB</span><small>SPACE</small></button>
+<button class="hud" id="epbBtn" type="button" aria-label="Rem Tangan / EPB (B)" aria-pressed="false"><span>EPB</span><small>KEY B</small></button>
 
 <div class="hud" id="wheelWrap">
-  <svg id="wheel" viewBox="0 0 300 300" aria-label="Stir — drag buat belok">
+  <svg id="wheel" viewBox="0 0 300 300" aria-label="Stir: drag buat belok">
     <g id="wheelSpin">
       <circle cx="150" cy="150" r="128" fill="none" stroke="#14161a" stroke-width="34"/>
       <circle cx="150" cy="150" r="128" fill="none" stroke="#2e3238" stroke-width="34" stroke-dasharray="700 104" stroke-dashoffset="-52" opacity=".55"/>
@@ -174,50 +188,60 @@
   </div>
 </div>
 
-<!-- Menu: 1 pilih mobil, 2 pilih map. Ikon besar, minim teks. -->
+<!-- Menu Utama: Identitas Car simulator by MagnetDev + Spek Performa Nyata + Pilihan Rute Kota -->
 <div class="centerOverlay" id="menuOverlay">
   <div id="menuCard">
+    <div id="menuBrandBar">
+      <div class="brandIdentity">
+        <span class="brandTitle">DR PARKING ID</span>
+        <span class="brandByline">Car simulator by MagnetDev</span>
+      </div>
+      <div class="brandActions">
+        <button id="menuBgmBtn" type="button" class="menuUtilBtn" aria-label="Toggle musik latar" aria-pressed="true">Musik: ON</button>
+        <button id="menuKeymapBtn" type="button" aria-label="Key mapping" title="Key mapping"><svg aria-hidden="true"><use href="#icon-keyboard"/></svg></button>
+      </div>
+    </div>
     <div class="menuHead">
       <h1 id="menuStepTitle"><span class="stepNo">1</span> · PILIH MOBIL</h1>
       <div class="stepDots" aria-hidden="true"><i id="dot1" class="on"></i><i id="dot2"></i></div>
-      <button id="menuKeymapBtn" aria-label="Key mapping" title="Key mapping"><svg aria-hidden="true"><use href="#icon-keyboard"/></svg></button>
     </div>
     <div id="menuStepCar">
       <div class="pickGrid" id="carGridMain" role="group" aria-label="Pilih mobil">
-      <button class="pickBtn carBtn" data-car="civic2023" aria-label="Honda Civic Type R 2023"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#car-civic2023"/></svg><b>Civic R ’23</b></button>
-      <button class="pickBtn carBtn" data-car="civic2015" aria-label="Honda Civic Type-R 2015"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#car-civic2015"/></svg><b>Civic R ’15</b></button>
-      <button class="pickBtn carBtn" data-car="alphard" aria-label="Toyota Alphard"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#car-alphard"/></svg><b>Alphard</b></button>
-      <button class="pickBtn carBtn" data-car="prius" aria-label="Toyota Prius 2012"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#car-prius"/></svg><b>Prius</b></button>
-      <button class="pickBtn carBtn" data-car="mclaren" aria-label="McLaren 720S 2017"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#car-mclaren"/></svg><b>McLaren 720S</b></button>
+      <button type="button" class="pickBtn carBtn" data-car="civic2023" aria-label="Honda Civic Type R 2023"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#car-civic2023"/></svg><b>Civic R ’23</b><small class="pickMeta">65 km/jam · 7.200 RPM</small><span class="specMeter" aria-hidden="true"><i style="width:74%"></i></span></button>
+      <button type="button" class="pickBtn carBtn" data-car="civic2015" aria-label="Honda Civic Type-R 2015"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#car-civic2015"/></svg><b>Civic R ’15</b><small class="pickMeta">58 km/jam · 6.800 RPM</small><span class="specMeter" aria-hidden="true"><i style="width:66%"></i></span></button>
+      <button type="button" class="pickBtn carBtn" data-car="alphard" aria-label="Toyota Alphard"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#car-alphard"/></svg><b>Alphard</b><small class="pickMeta">46 km/jam · MPV Eksekutif</small><span class="specMeter" aria-hidden="true"><i style="width:52%"></i></span></button>
+      <button type="button" class="pickBtn carBtn" data-car="prius" aria-label="Toyota Prius 2012"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#car-prius"/></svg><b>Prius</b><small class="pickMeta">51 km/jam · Hybrid Halus</small><span class="specMeter" aria-hidden="true"><i style="width:58%"></i></span></button>
+      <button type="button" class="pickBtn carBtn" data-car="mclaren" aria-label="McLaren 720S 2017"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#car-mclaren"/></svg><b>McLaren 720S</b><small class="pickMeta">91 km/jam · 8.500 RPM</small><span class="specMeter" aria-hidden="true"><i style="width:98%"></i></span></button>
       </div>
-      <div class="menuFoot"><button class="bigBtn" id="menuNextBtn">LANJUT ▶</button></div>
+      <div class="menuFoot"><button type="button" class="bigBtn" id="menuNextBtn">PILIH RUTE &amp; MAP ▶</button></div>
     </div>
     <div id="menuStepMap" class="hidden">
       <div class="pickGrid" id="mapGridMain" role="group" aria-label="Pilih map">
-      <button class="pickBtn modeBtn" data-mode="paralel" aria-label="Paralel"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-paralel"/></svg><b>Paralel</b></button>
-      <button class="pickBtn modeBtn" data-mode="seri" aria-label="Seri 90°"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-seri"/></svg><b>Seri 90°</b></button>
-      <button class="pickBtn modeBtn" data-mode="serong" aria-label="Serong 45°"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-serong"/></svg><b>Serong 45°</b></button>
-      <button class="pickBtn modeBtn" data-mode="stage" aria-label="Stage 11"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-stage"/></svg><b>Stage 11</b></button>
-      <button class="pickBtn modeBtn" data-mode="mall" aria-label="Mall 3 Lantai"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-mall"/></svg><b>Mall 3 Lantai</b></button>
-      <button class="pickBtn modeBtn" data-mode="traffic" aria-label="Lalu Lintas"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-traffic"/></svg><b>Lalu Lintas</b></button>
-      <button class="pickBtn modeBtn" data-mode="jalanraya" aria-label="Jalan Raya"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-jalanraya"/></svg><b>Jalan Raya</b></button>
-      <button class="pickBtn modeBtn" data-mode="pgc_dewi" aria-label="PGC → Dewi Sartika"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-jalanraya"/></svg><b>PGC → Dewi Sartika</b></button>
-      <button class="pickBtn modeBtn" data-mode="cipondoh_tangcity" aria-label="Cipondoh → Tangcity Mall"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-jalanraya"/></svg><b>Cipondoh → Tangcity</b></button>
+      <button type="button" class="pickBtn modeBtn" data-mode="freeroam" aria-label="Free Roam Jelajah Kota"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-freeroam"/></svg><b>Free Roam ∞</b><small class="pickMeta">2,4 km Loop Kota</small></button>
+      <button type="button" class="pickBtn modeBtn" data-mode="pgc_dewi" aria-label="PGC ke Dewi Sartika"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-jalanraya"/></svg><b>PGC → Dewi Sartika</b><small class="pickMeta">Parkir SDD No. 262</small></button>
+      <button type="button" class="pickBtn modeBtn" data-mode="cipondoh_tangcity" aria-label="Cipondoh ke Tangcity Mall"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-jalanraya"/></svg><b>Cipondoh → Tangcity</b><small class="pickMeta">Komplek ke Plaza Mall</small></button>
+      <button type="button" class="pickBtn modeBtn" data-mode="mall" aria-label="Mall PGC 3 Lantai"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-mall"/></svg><b>Mall PGC 3 Lt</b><small class="pickMeta">Ramp Spiral L1 ke L3</small></button>
+      <button type="button" class="pickBtn modeBtn" data-mode="paralel" aria-label="Paralel"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-paralel"/></svg><b>Paralel</b><small class="pickMeta">Tepi Ruko Cikokol</small></button>
+      <button type="button" class="pickBtn modeBtn" data-mode="seri" aria-label="Seri 90 derajat"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-seri"/></svg><b>Seri 90°</b><small class="pickMeta">Pelataran Paving SDD</small></button>
+      <button type="button" class="pickBtn modeBtn" data-mode="serong" aria-label="Serong 45 derajat"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-serong"/></svg><b>Serong 45°</b><small class="pickMeta">Drop-off Tangcity</small></button>
+      <button type="button" class="pickBtn modeBtn" data-mode="stage" aria-label="Stage 11"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-stage"/></svg><b>Stage 11</b><small class="pickMeta">Bundaran Taman Kota</small></button>
+      <button type="button" class="pickBtn modeBtn" data-mode="traffic" aria-label="Lalu Lintas"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-traffic"/></svg><b>Lalu Lintas</b><small class="pickMeta">Parkir di Arus Ramai</small></button>
+      <button type="button" class="pickBtn modeBtn" data-mode="jalanraya" aria-label="Jalan Raya"><span class="check">✓</span><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-jalanraya"/></svg><b>Jalan Raya</b><small class="pickMeta">3 Lajur + Pindah Jalur</small></button>
       </div>
       <div class="menuFoot">
-        <button id="menuBackBtn" aria-label="Kembali pilih mobil"><svg viewBox="0 0 120 72" aria-hidden="true"><use id="menuBackCarIcon" href="#car-civic2023"/></svg><span id="menuBackCarName">Civic R ’23</span></button>
-        <button class="bigBtn" id="startBtn">▶ MULAI</button>
+        <button type="button" id="menuBackBtn" aria-label="Kembali pilih mobil"><svg viewBox="0 0 120 72" aria-hidden="true"><use id="menuBackCarIcon" href="#car-civic2023"/></svg><span id="menuBackCarName">Civic R ’23</span></button>
+        <button type="button" class="bigBtn" id="startBtn">▶ MULAI BERKENDARA</button>
       </div>
     </div>
     <div id="modelStatus" role="status" aria-live="polite"></div>
     <details id="creditBox">
-      <summary>Kredit model 3D</summary>
-      <div>“2023 Honda Civic Type R” oleh Ddiaz Design — CC-BY-NC-SA-4.0 (nonkomersial, share-alike).<br>
-      “2015 Honda Civic Type-R” oleh ActsOfDoge — Sketchfab Standard.<br>
-      “Toyota alphard” oleh Jean-llace cars™ — CC-BY-4.0.<br>
-      “Toyota Prius 2012” oleh Doz3 — CC-BY-4.0.<br>
-      “2017 Mclaren 720s” oleh _Sheep19 — CC-BY-4.0.<br>
-      Model dioptimasi (decimate/tekstur) dengan Blender untuk game ini · MagnetDev</div>
+      <summary>Kredit model 3D · Car simulator by MagnetDev</summary>
+      <div>“2023 Honda Civic Type R” oleh Ddiaz Design (CC-BY-NC-SA-4.0, nonkomersial, share-alike).<br>
+      “2015 Honda Civic Type-R” oleh ActsOfDoge (Sketchfab Standard).<br>
+      “Toyota alphard” oleh Jean-llace cars™ (CC-BY-4.0).<br>
+      “Toyota Prius 2012” oleh Doz3 (CC-BY-4.0).<br>
+      “2017 Mclaren 720s” oleh _Sheep19 (CC-BY-4.0).<br>
+      Model dioptimasi dengan Blender &amp; Three.js · Car simulator by MagnetDev</div>
     </details>
   </div>
 </div>
@@ -231,6 +255,7 @@
   <button class="bigBtn" id="resumeBtn">▶ &nbsp;LANJUT</button>
   
   <div class="modeGrid" role="group" aria-label="Ganti stage dari pause" style="width:min(560px,94vw)">
+    <button class="modeBtn" data-mode="freeroam" aria-label="Free Roam"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-freeroam"/></svg><b>Free Roam ∞</b></button>
     <button class="modeBtn" data-mode="paralel" aria-label="Paralel"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-paralel"/></svg><b>Paralel</b></button>
     <button class="modeBtn" data-mode="seri" aria-label="Seri 90°"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-seri"/></svg><b>Seri 90°</b></button>
     <button class="modeBtn" data-mode="serong" aria-label="Serong 45°"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-serong"/></svg><b>Serong 45°</b></button>
@@ -255,11 +280,15 @@
 </div>
 
 <!-- Fail -->
-<div class="centerOverlay hidden" id="failOverlay">
+<div class="centerOverlay dim hidden" id="failOverlay">
   <div id="bigBanner" style="color:#fff">MISSION FAILED</div>
   <div class="bannerSub" id="failReason">Nabrak barrier.</div>
-  <button class="bigBtn" id="retryBtn">↺ &nbsp;COBA LAGI</button>
-  <div class="bannerSub" style="font-size:14px;opacity:.85">atau tekan Enter · C ganti kamera · LEVEL pindah level</div>
+  <button type="button" class="bigBtn" id="retryBtn">↺ &nbsp;COBA LAGI</button>
+  <div id="failActions">
+    <button type="button" class="ghostBtn" id="failLevelBtn">Pilih Map / Level</button>
+    <button type="button" class="ghostBtn" id="failCarBtn">Ganti Mobil</button>
+  </div>
+  <div class="bannerSub" style="font-size:14px;opacity:.9">Tekan Enter untuk ulangi · Esc untuk menu level &amp; mobil · C ganti kamera</div>
 </div>
 
 <!-- Win -->
@@ -269,6 +298,7 @@
   <button class="bigBtn" id="againBtn">↺ &nbsp;MAIN LAGI</button>
   
   <div class="modeGrid" role="group" aria-label="Pilih map lain setelah menang">
+    <button class="modeBtn" data-mode="freeroam" aria-label="Free Roam"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-freeroam"/></svg><b>Free Roam ∞</b></button>
     <button class="modeBtn" data-mode="paralel" aria-label="Paralel"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-paralel"/></svg><b>Paralel</b></button>
     <button class="modeBtn" data-mode="seri" aria-label="Seri 90°"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-seri"/></svg><b>Seri 90°</b></button>
     <button class="modeBtn" data-mode="serong" aria-label="Serong 45°"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-serong"/></svg><b>Serong 45°</b></button>
@@ -291,7 +321,8 @@
     </div>
     
     <div class="modeGrid" role="group" aria-label="Pilih level">
-      <button class="modeBtn" data-mode="paralel" aria-label="Paralel"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-paralel"/></svg><b>Paralel</b></button>
+      <button class="modeBtn" data-mode="freeroam" aria-label="Free Roam"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-freeroam"/></svg><b>Free Roam ∞</b></button>
+    <button class="modeBtn" data-mode="paralel" aria-label="Paralel"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-paralel"/></svg><b>Paralel</b></button>
       <button class="modeBtn" data-mode="seri" aria-label="Seri 90°"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-seri"/></svg><b>Seri 90°</b></button>
       <button class="modeBtn" data-mode="serong" aria-label="Serong 45°"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-serong"/></svg><b>Serong 45°</b></button>
       <button class="modeBtn" data-mode="stage" aria-label="Stage 11"><svg class="art" viewBox="0 0 120 72" aria-hidden="true"><use href="#map-stage"/></svg><b>Stage 11</b></button>
@@ -317,6 +348,8 @@
       <div class="kmRow"><label>Steer right</label><button class="bindBtn" id="bindRight">→</button></div>
       <div class="kmRow"><label>Sein left</label><span class="bindBtn" style="display:inline-flex;align-items:center;justify-content:center;cursor:default">Z</span></div>
       <div class="kmRow"><label>Sein right</label><span class="bindBtn" style="display:inline-flex;align-items:center;justify-content:center;cursor:default">X</span></div>
+      <div class="kmRow"><label>Klakson</label><span class="bindBtn" style="display:inline-flex;align-items:center;justify-content:center;cursor:default">Space</span></div>
+      <div class="kmRow"><label>Rem tangan (EPB)</label><span class="bindBtn" style="display:inline-flex;align-items:center;justify-content:center;cursor:default">B</span></div>
     </div>
     <div class="kmGroup">
       <div class="kmSens">
@@ -324,7 +357,7 @@
         <input type="range" id="sensSlider" min="0.5" max="1.5" step="0.1" value="1" aria-label="Sensitivity stir" />
       </div>
     </div>
-    <p class="kmNote">Klik tombol Steer left / Steer right, terus tekan tombol keyboard apa pun buat ganti. Sensitivity (0,5–1,5x) ngatur seberapa cepat stir muter pas tombol keyboard ditahan — di 1,0x tengah ke mentok 1,5 putaran sekitar 1,3 detik, dan belokan kecil diperhalus kurva progresif biar koreksi stir tidak berlebihan. Drag stir pakai mouse/sentuh selalu 1:1 ngikutin jari. Setting kesimpen otomatis di browser ini. Gas tetap W/↑, rem S/↓, gear P/R/N/D atau Q/E, sein Z (kiri) / X (kanan), kamera C (POV dalam mobil ada spion kiri, kanan, dan tengah; tetap bisa diganti setelah nabrak/menang).</p>
+    <p class="kmNote">Klik tombol Steer left / Steer right, terus tekan tombol keyboard apa pun buat ganti. Sensitivity (0,5–1,5x) ngatur seberapa cepat stir muter pas tombol keyboard ditahan: di 1,0x tengah ke mentok 1,5 putaran sekitar 1,3 detik, dan belokan kecil diperhalus kurva progresif biar koreksi stir tidak berlebihan. Drag stir pakai mouse/sentuh selalu 1:1 ngikutin jari. Setting kesimpen otomatis di browser ini. Gas tetap W/↑, rem S/↓, klakson Space, rem tangan B, gear P/R/N/D atau Q/E, sein Z (kiri) / X (kanan), musik M, kamera C (POV dalam mobil tetap menampilkan stir kanan untuk kontrol mobile).</p>
   </div>
 </div>
 

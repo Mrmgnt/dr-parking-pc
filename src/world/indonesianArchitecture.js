@@ -222,16 +222,74 @@ function getBakedRukoTrimGeometry(width, height, depth, bays, variant) {
   return merged;
 }
 
-const RUKO_WALL_MATS = [
-  new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.78 }),
-  new THREE.MeshStandardMaterial({ color: 0xcfc9be, roughness: 0.80 }),
-  new THREE.MeshStandardMaterial({ color: 0xc8d4cf, roughness: 0.78 }),
-];
-const RUKO_AWNING_MATS = [
-  new THREE.MeshStandardMaterial({ color: 0x1a5a96, roughness: 0.42, metalness: 0.25 }),
-  new THREE.MeshStandardMaterial({ color: 0xa62626, roughness: 0.42, metalness: 0.25 }),
-  new THREE.MeshStandardMaterial({ color: 0x1d6e46, roughness: 0.42, metalness: 0.25 }),
-];
+const texLoader = new THREE.TextureLoader();
+const pbrSetCache = new Map();
+
+export function loadTangerangPbrMaterial(folderName, repeatX = 1, repeatY = 1, opts = {}) {
+  const key = `${folderName}_${repeatX}_${repeatY}_${opts.roughness ?? ''}_${opts.metalness ?? ''}_${opts.tint ?? ''}`;
+  if (pbrSetCache.has(key)) return pbrSetCache.get(key);
+
+  if (typeof document === 'undefined') {
+    const fallback = new THREE.MeshStandardMaterial({
+      color: opts.tint ?? 0xcccccc,
+      roughness: opts.roughness ?? 0.85,
+      metalness: opts.metalness ?? 0.04,
+    });
+    pbrSetCache.set(key, fallback);
+    return fallback;
+  }
+
+  const dir = `./textures/tangerang/${folderName}/`;
+  const loadMap = (file, srgb = false) => {
+    const t = texLoader.load(dir + file);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeatX, repeatY);
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+
+  const params = {
+    map: loadMap('basecolor.jpg', true),
+    normalMap: loadMap('normal.jpg', false),
+    normalScale: new THREE.Vector2(opts.normalScale ?? 0.85, opts.normalScale ?? 0.85),
+    roughnessMap: loadMap('roughness.jpg', false),
+    aoMap: loadMap('ao.jpg', false),
+    aoMapIntensity: opts.aoIntensity ?? 0.65,
+    roughness: opts.roughness ?? 0.85,
+    metalness: opts.metalness ?? 0.04,
+  };
+  if (opts.tint) params.color = new THREE.Color(opts.tint);
+  if (opts.hasEmissive) {
+    params.emissiveMap = loadMap('emissive.jpg', true);
+    params.emissive = new THREE.Color(0xffffff);
+    params.emissiveIntensity = opts.emissiveIntensity ?? 0.32;
+  }
+  const mat = new THREE.MeshStandardMaterial(params);
+  if (opts.hasEmissive) {
+    registerDynamicEmissive(mat, opts.nightEmissive ?? 1.25);
+  }
+  pbrSetCache.set(key, mat);
+  return mat;
+}
+
+let _rukoWallMats = null;
+let _rukoAwningMats = null;
+function getRukoMats() {
+  if (!_rukoWallMats) {
+    _rukoWallMats = [
+      loadTangerangPbrMaterial('concrete_wall', 2, 2, { roughness: 0.86, tint: 0xe6eaef }),
+      loadTangerangPbrMaterial('concrete_wall', 2, 2, { roughness: 0.88, tint: 0xded8ce }),
+      loadTangerangPbrMaterial('concrete_wall', 2, 2, { roughness: 0.86, tint: 0xd5e0db }),
+    ];
+    _rukoAwningMats = [
+      loadTangerangPbrMaterial('roof_metal', 2, 1, { roughness: 0.48, metalness: 0.55, tint: 0x246bb2 }),
+      loadTangerangPbrMaterial('roof_metal', 2, 1, { roughness: 0.48, metalness: 0.55, tint: 0xb83232 }),
+      loadTangerangPbrMaterial('roof_metal', 2, 1, { roughness: 0.48, metalness: 0.55, tint: 0x247d50 }),
+    ];
+  }
+  return { wallMats: _rukoWallMats, awningMats: _rukoAwningMats };
+}
 
 export function buildLayeredIndonesianRukoRow({
   url,
@@ -240,16 +298,18 @@ export function buildLayeredIndonesianRukoRow({
   seed = 1,
 }) {
   const grp = new THREE.Group();
+  const { wallMats, awningMats } = getRukoMats();
 
   // 1. Mount High-Smoothness Indexed GLB Ruko Shell (curved awnings, round octagonal pillars, domed Penguin tank — ZERO flat triangle faceting!)
   loadGlbPrototype('jakarta-ruko.glb')
     .then((proto) => {
       const shell = proto.clone(true);
       shell.scale.set(width / 18.6, height / 10.8, 1.0);
-      const wMat = RUKO_WALL_MATS[Math.abs(seed) % RUKO_WALL_MATS.length];
-      const aMat = RUKO_AWNING_MATS[Math.abs(seed) % RUKO_AWNING_MATS.length];
+      const wMat = wallMats[Math.abs(seed) % wallMats.length];
+      const aMat = awningMats[Math.abs(seed) % awningMats.length];
       shell.traverse((o) => {
         if (!o.isMesh || !o.material) return;
+        o.layers.enable(3);
         const mn = o.material.name || '';
         if (mn === 'WallPaint') o.material = wMat;
         else if (mn === 'CanopyAccent') o.material = aMat;
@@ -258,7 +318,7 @@ export function buildLayeredIndonesianRukoRow({
     })
     .catch(() => {});
 
-  // 2. Photo Depth-Relief front elevation plane
+  // 2. Photo Depth-Relief front elevation plane (positioned flush at z = +3.28 on front face of centered jakarta-ruko.glb!)
   const reliefOnly = createPhotoReliefFacade({
     url,
     width: width - 0.12,
@@ -269,6 +329,8 @@ export function buildLayeredIndonesianRukoRow({
     segY: 12,
     skipBacking: true,
   });
+  reliefOnly.position.z = 3.28;
+  reliefOnly.traverse((o) => { if (o.isMesh) o.layers.enable(3); });
   grp.add(reliefOnly);
 
   // 3. Optional glowing 3D Neon-Box signboard
@@ -278,29 +340,43 @@ export function buildLayeredIndonesianRukoRow({
       new THREE.BoxGeometry(0.18, 0.90, 2.05),
       getNeonBoxMaterial(sDef.text, sDef.bg, sDef.fg)
     );
-    neonBox.position.set(-width * 0.45, 4.55, 1.30);
+    neonBox.position.set(-width * 0.45, 4.55, 4.55);
+    neonBox.layers.enable(3);
     grp.add(neonBox);
   }
 
   return grp;
 }
 
-const HOUSE_WALL_MATS = [
-  new THREE.MeshStandardMaterial({ color: 0xede6d8, roughness: 0.82 }),
-  new THREE.MeshStandardMaterial({ color: 0xd5e2db, roughness: 0.82 }),
-  new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.82 }),
-  new THREE.MeshStandardMaterial({ color: 0xf2dcc2, roughness: 0.82 }),
-];
-const HOUSE_ROOF_MATS = [
-  new THREE.MeshStandardMaterial({ color: 0xa44225, roughness: 0.62 }),
-  new THREE.MeshStandardMaterial({ color: 0x7d3520, roughness: 0.65 }),
-  new THREE.MeshStandardMaterial({ color: 0x333941, roughness: 0.58 }),
-];
+let _houseWallMats = null;
+let _houseFacadeMats = null;
+let _houseRoofMats = null;
+function getHouseMats() {
+  if (!_houseWallMats) {
+    _houseWallMats = [
+      loadTangerangPbrMaterial('concrete_wall', 2, 1, { roughness: 0.84, tint: 0xf4ede0 }),
+      loadTangerangPbrMaterial('concrete_wall', 2, 1, { roughness: 0.84, tint: 0xdbe8e1 }),
+      loadTangerangPbrMaterial('concrete_wall', 2, 1, { roughness: 0.84, tint: 0xe3e8ef }),
+      loadTangerangPbrMaterial('concrete_wall', 2, 1, { roughness: 0.84, tint: 0xf5e1c9 }),
+    ];
+    _houseFacadeMats = [
+      loadTangerangPbrMaterial('house_cipondoh_a', 1, 1, { roughness: 0.80, hasEmissive: true, emissiveIntensity: 0.18, nightEmissive: 0.95 }),
+      loadTangerangPbrMaterial('house_cipondoh_b', 1, 1, { roughness: 0.80, hasEmissive: true, emissiveIntensity: 0.18, nightEmissive: 0.95 }),
+    ];
+    _houseRoofMats = [
+      new THREE.MeshStandardMaterial({ color: 0xa44225, roughness: 0.62 }),
+      new THREE.MeshStandardMaterial({ color: 0x7d3520, roughness: 0.65 }),
+      loadTangerangPbrMaterial('roof_metal', 3, 2, { roughness: 0.52, metalness: 0.58, tint: 0x56606b }),
+    ];
+  }
+  return { wallMats: _houseWallMats, facadeMats: _houseFacadeMats, roofMats: _houseRoofMats };
+}
 
 /**
  * Mounts the High-Subdivision Smooth Indexed `cipondoh-house.glb`:
  * True 3D sinusoidal corrugated clay roof tiles (genteng gelombang), ridge caps,
- * round classical porch pillars, recessed framed glass windows, arched carport & ornate iron fence!
+ * round classical porch pillars, recessed framed glass windows, arched carport & ornate iron fence,
+ * enhanced with photoreal Tangerang residential PBR maps!
  */
 export function buildIndonesianResidentialHouse({
   width = 11.4,
@@ -309,16 +385,19 @@ export function buildIndonesianResidentialHouse({
 } = {}) {
   const grp = new THREE.Group();
   const variant = Math.abs(seed);
+  const { wallMats, facadeMats, roofMats } = getHouseMats();
+  const { awningMats } = getRukoMats();
 
   loadGlbPrototype('cipondoh-house.glb')
     .then((proto) => {
       const house = proto.clone(true);
       house.scale.set(width / 11.4, twoStory ? 1.38 : 1.0, 1.0);
-      const wMat = HOUSE_WALL_MATS[variant % HOUSE_WALL_MATS.length];
-      const rMat = HOUSE_ROOF_MATS[variant % HOUSE_ROOF_MATS.length];
-      const cMat = RUKO_AWNING_MATS[variant % RUKO_AWNING_MATS.length];
+      const wMat = wallMats[variant % wallMats.length];
+      const rMat = roofMats[variant % roofMats.length];
+      const cMat = awningMats[variant % awningMats.length];
       house.traverse((o) => {
         if (!o.isMesh || !o.material) return;
+        o.layers.enable(3);
         const mn = o.material.name || '';
         if (mn === 'WallPaint') o.material = wMat;
         else if (mn === 'RoofTile') o.material = rMat;
@@ -327,6 +406,15 @@ export function buildIndonesianResidentialHouse({
       grp.add(house);
     })
     .catch(() => {});
+
+  // Photoreal Cipondoh residential window/carport detail relief inset on the main masonry wall face
+  const facPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(width * 0.62, twoStory ? 4.6 : 3.2),
+    facadeMats[twoStory ? 1 : 0]
+  );
+  facPlane.position.set(-1.35 * (width / 11.4), twoStory ? 2.45 : 1.72, 1.76);
+  facPlane.layers.enable(3);
+  grp.add(facPlane);
 
   return grp;
 }

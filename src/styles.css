@@ -1,14 +1,27 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#1a1d20; }
   body { font-family:"Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif; color:#fff; user-select:none; -webkit-user-select:none; }
+  button, summary, [role="button"] { cursor:pointer; }
+  button:disabled { cursor:not-allowed; }
+  button:focus-visible, summary:focus-visible, input:focus-visible { outline:2px solid #ffb03a; outline-offset:2px; }
   #game { position:fixed; inset:0; }
   #game canvas { display:block; touch-action:none; }
 
   .hud { position:fixed; z-index:10; }
   .chunky { font-weight:800; letter-spacing:.04em; text-shadow:0 2px 0 rgba(0,0,0,.45), 0 0 12px rgba(0,0,0,.35); }
 
-  /* top-left */
+  /* top-left + tactical live minimap */
   #topLeft { top:14px; left:16px; display:flex; align-items:center; gap:12px; }
+  #minimapWrap { top:74px; left:16px; width:156px; display:flex; flex-direction:column; align-items:center; gap:5px;
+    cursor:pointer; z-index:12; }
+  #minimapCanvas { width:156px; height:156px; display:block; filter:drop-shadow(0 6px 16px rgba(0,0,0,.55)); }
+  #minimapFooter { width:100%; display:flex; align-items:center; justify-content:space-between; gap:4px;
+    background:rgba(15,19,26,.88); border:1px solid rgba(255,255,255,.22); border-radius:8px; padding:3px 7px;
+    font-size:10.5px; font-weight:800; letter-spacing:.03em; }
+  #minimapOrient { color:#cbd5e1; font-size:9.5px; }
+  .mmBadge.lancar { color:#6ee7b7; }
+  .mmBadge.padat { color:#fcd34d; }
+  .mmBadge.macet { color:#fca5a5; }
   #pauseBtn { width:52px; height:52px; border-radius:14px; border:3px solid rgba(255,255,255,.85); background:rgba(0,0,0,.18); color:#fff; font-size:20px; font-weight:900; cursor:pointer; display:flex; align-items:center; justify-content:center; }
   #pauseBtn:hover { background:rgba(0,0,0,.35); }
   #stageLabel { font-size:clamp(22px,3.4vw,34px); }
@@ -30,11 +43,11 @@
     padding:9px 14px; font-size:14px; font-weight:700; cursor:pointer; min-height:40px; }
   #keymapBtn:hover { background:rgba(40,44,50,.9); }
 
-  /* camera button left-middle */
-  #camBtn { left:16px; top:42%; width:56px; height:56px; border-radius:16px; border:none; cursor:pointer;
-    background:rgba(255,255,255,.28); color:#fff; display:flex; align-items:center; justify-content:center; }
-  #camBtn:hover { background:rgba(255,255,255,.42); }
-  #camBtn svg { width:32px; height:32px; }
+  /* camera button left-middle (shifted cleanly below top-left minimap!) */
+  #camBtn { left:16px; top:268px; width:52px; height:52px; border-radius:14px; border:1px solid rgba(255,255,255,.25); cursor:pointer;
+    background:rgba(20,24,30,.72); color:#fff; display:flex; align-items:center; justify-content:center; }
+  #camBtn:hover { background:rgba(36,42,52,.9); }
+  #camBtn svg { width:28px; height:28px; }
   /* turn-signal HUD (dashboard arrows are primary in POV; this covers other cams) */
   #signalHud { top:78px; left:50%; transform:translateX(-50%); display:flex; gap:26px; align-items:center;
     background:rgba(18,20,23,.66); border:1px solid rgba(255,255,255,.16); border-radius:999px; padding:6px 22px; pointer-events:none; }
@@ -43,7 +56,7 @@
   .signalArrow.dim { color:#2c4a34; }
   /* label kamera cuma muncul sebentar habis ganti kamera, terus memudar
      sendiri (lihat showCamLabel) biar tidak menutupi spion kiri */
-  #camLabel { left:16px; top:calc(42% + 64px); background:rgba(18,20,23,.72); border:1px solid rgba(255,255,255,.18);
+  #camLabel { left:16px; top:326px; background:rgba(18,20,23,.78); border:1px solid rgba(255,255,255,.18);
     border-radius:10px; padding:5px 10px; font-size:12.5px; font-weight:700; pointer-events:none; white-space:nowrap;
     opacity:1; transition:opacity .45s ease; }
   #camLabel.fadeOut { opacity:0; }
@@ -163,17 +176,19 @@
   .ghostBtn { background:rgba(20,22,25,.8); color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:14px; cursor:pointer;
     font-size:16px; font-weight:700; padding:12px 30px; min-height:50px; }
   .dim { background:rgba(8,10,12,.45); }
-  /* POV: tombol kamera + labelnya pindah ke bawah bar atas biar tidak
-     menutupi spion kiri yang sekarang besar; sein cukup panah dashboard,
-     HUD sein disembunyikan biar tidak menutupi spion tengah */
-  body.pov #camBtn { top:78px; }
-  body.pov #camLabel { top:142px; }
-  body.touch.pov #camLabel { top:152px; }
+  /* POV: keep camera button below top-left minimap & ALWAYS keep right-hand steering wheel usable for mobile & desktop! */
+  body.pov #camBtn { top:268px; }
+  body.pov #camLabel { top:326px; }
+  body.touch.pov #camLabel { top:326px; }
   body.pov #signalHud { display:none !important; }
+  body.pov #wheelWrap { display:block !important; width:min(246px,29vw); opacity:.92; z-index:14; }
   /* fail/win: overlay tidak memblokir tombol kamera/LEVEL/HUD lain,
-     cuma tombol COBA LAGI / MAIN LAGI yang menangkap klik */
+     tombol aksi di dalam failOverlay tetap interaktif */
   #failOverlay, #winOverlay { pointer-events:none; }
-  #failOverlay .bigBtn, #winOverlay .bigBtn { pointer-events:auto; }
+  #failOverlay .bigBtn, #failOverlay #failActions, #failOverlay .ghostBtn, #winOverlay .bigBtn { pointer-events:auto; }
+  #failActions { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:2px; }
+  #failActions .ghostBtn { min-height:48px; padding:11px 22px; border-color:rgba(255,255,255,.42); background:rgba(18,22,28,.9); }
+  #failActions .ghostBtn:hover { background:rgba(42,48,58,.95); border-color:#ffb03a; }
   /* habis menang: pilihan map lain langsung di overlay sukses */
   #winOverlay .modeGrid { pointer-events:auto; width:min(620px,94vw); }
   #winOverlay .bannerSub { text-shadow:0 2px 6px rgba(0,0,0,.85); }
@@ -185,40 +200,62 @@
     display:flex; align-items:center; justify-content:center; touch-action:none; }
   .signalBtn.lit { color:#2fe05c; border-color:#2fe05c; box-shadow:0 0 16px rgba(47,224,92,.75); }
   .signalBtn.dim { color:#2c7a3e; border-color:rgba(47,224,92,.55); }
+  #hornBtn { color:#ffd23e; border-color:rgba(255,210,62,.55); font-size:22px; }
+  #hornBtn:hover { background:rgba(255,176,58,.22); }
+  #hornBtn.honking { background:rgba(255,176,58,.38); border-color:#ffd23e; transform:scale(.94); box-shadow:0 0 18px rgba(255,210,62,.8); }
+  #voiceToast { top:76px; left:50%; transform:translateX(-50%); background:rgba(16,20,26,.92);
+    border:1.5px solid rgba(255,190,72,.7); border-radius:999px; padding:8px 20px; font-size:15px;
+    font-weight:800; color:#fff5d6; box-shadow:0 8px 24px rgba(0,0,0,.55); pointer-events:none;
+    white-space:nowrap; max-width:92vw; overflow:hidden; text-overflow:ellipsis; z-index:25; }
   body.touch .signalBtn { width:66px; height:66px; }
   body.pov #statusBar { transform:translateX(-50%) scale(.9); transform-origin:bottom center; }
 
-  /* menu: dua langkah, ikon besar, minim teks.
-     Langkah 1 pilih mobil (siluet), langkah 2 pilih map (diagram). */
-  #menuOverlay { padding:12px; }
-  #menuCard { background:rgba(14,16,19,.90); border:1px solid rgba(255,255,255,.16);
-    border-radius:24px; padding:18px 20px 14px; width:min(780px,100%);
-    backdrop-filter:blur(6px); box-shadow:0 24px 60px rgba(0,0,0,.55);
-    max-height:calc(100dvh - 32px - max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+  /* Menu Utama: Identitas Car simulator by MagnetDev + Spek Performa Nyata */
+  #menuOverlay { padding:14px; background:radial-gradient(circle at 50% 24%,rgba(22,30,42,.55),rgba(10,13,18,.82)); }
+  #menuCard { background:#12161d; border:1px solid rgba(255,255,255,.18);
+    border-radius:20px; padding:18px 22px 15px; width:min(820px,100%);
+    box-shadow:0 24px 56px rgba(0,0,0,.65);
+    max-height:calc(100dvh - 28px - max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
     overflow-y:auto; overflow-x:hidden; }
+  #menuBrandBar { display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid rgba(255,255,255,.12); }
+  .brandIdentity { display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:2px; }
+  .brandTitle { font-size:clamp(18px,2.8vw,24px); font-weight:900; letter-spacing:.06em; color:#f8fafc; }
+  .brandByline { font-size:12.5px; font-weight:700; color:#ffb03a; letter-spacing:.03em; }
+  .brandActions { display:flex; align-items:center; gap:8px; }
+  .menuUtilBtn, #bgmBtn { min-height:44px; padding:8px 14px; border-radius:12px;
+    border:1px solid rgba(255,255,255,.28); background:#1d232d; color:#f1f5f9;
+    font-size:13px; font-weight:800; letter-spacing:.03em; }
+  .menuUtilBtn:hover, #bgmBtn:hover { background:#2a3240; border-color:rgba(255,176,58,.75); }
+  .menuUtilBtn[aria-pressed="false"], #bgmBtn[aria-pressed="false"] { color:#cbd5e1; border-color:rgba(255,255,255,.18); opacity:.82; }
   .menuHead { display:flex; align-items:center; gap:12px; }
-  .menuHead h1 { margin:0; font-size:clamp(21px,3.6vw,30px); font-weight:900;
-    letter-spacing:.05em; text-align:left; flex:1 1 auto; min-width:0; }
+  .menuHead h1 { margin:0; font-size:clamp(19px,3.1vw,26px); font-weight:900;
+    letter-spacing:.04em; text-align:left; flex:1 1 auto; min-width:0; color:#f8fafc; }
   .menuHead h1 .stepNo { color:#ff7a1f; }
   .stepDots { display:flex; gap:7px; flex:0 0 auto; }
   .stepDots i { width:11px; height:11px; border-radius:50%;
     background:rgba(255,255,255,.22); display:block; }
-  .stepDots i.on { background:#ff7a1f; box-shadow:0 0 10px rgba(255,122,31,.8); }
-  #menuKeymapBtn { flex:0 0 auto; width:48px; height:48px; border-radius:14px;
-    border:1px solid rgba(255,255,255,.28); background:rgba(255,255,255,.08);
+  .stepDots i.on { background:#ff7a1f; }
+  #menuKeymapBtn { flex:0 0 auto; width:46px; height:46px; border-radius:12px;
+    border:1px solid rgba(255,255,255,.28); background:#1d232d;
     color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; }
-  #menuKeymapBtn:hover { background:rgba(255,255,255,.16); }
-  #menuKeymapBtn svg { width:27px; height:27px; }
-  .pickGrid { display:grid; gap:10px; margin:16px 0 4px; }
+  #menuKeymapBtn:hover { background:#2a3240; }
+  #menuKeymapBtn svg { width:25px; height:25px; }
+  .pickGrid { display:grid; gap:10px; margin:14px 0 4px; }
   #carGridMain { grid-template-columns:repeat(5,1fr); }
-  #mapGridMain { grid-template-columns:repeat(4,1fr); }
-  .pickBtn { position:relative; background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.04));
-    border:2px solid rgba(255,255,255,.16); border-radius:18px; color:#fff;
-    padding:12px 8px 10px; cursor:pointer; font:inherit; min-width:0;
-    display:flex; flex-direction:column; align-items:center; gap:6px; }
-  .pickBtn:hover { background:rgba(255,255,255,.15); }
-  .pickBtn svg.art { width:100%; max-width:150px; height:auto; display:block; }
-  .pickBtn b { font-size:15px; line-height:1.15; text-align:center; }
+  #mapGridMain { grid-template-columns:repeat(5,1fr); }
+  .pickBtn { position:relative; background:#1a2029;
+    border:2px solid rgba(255,255,255,.16); border-radius:14px; color:#fff;
+    padding:11px 8px 10px; cursor:pointer; font:inherit; min-width:0; min-height:48px;
+    display:flex; flex-direction:column; align-items:center; gap:5px;
+    transition:background .14s ease, border-color .14s ease, transform .1s ease; }
+  .pickBtn:hover { background:#232b37; border-color:rgba(255,255,255,.32); }
+  .pickBtn:active { transform:translateY(1px); }
+  .pickBtn svg.art { width:100%; max-width:136px; height:auto; display:block; }
+  .pickBtn b { font-size:14.5px; line-height:1.15; text-align:center; color:#f8fafc; }
+  .pickMeta { font-size:11px; font-weight:700; color:#cbd5e1; line-height:1.2; text-align:center; }
+  .specMeter { width:86%; height:5px; border-radius:3px; background:rgba(255,255,255,.14); overflow:hidden; margin-top:2px; }
+  .specMeter i { display:block; height:100%; border-radius:3px; background:#ff7a1f; }
   .pickBtn .check { position:absolute; top:7px; right:7px; width:24px; height:24px;
     border-radius:50%; background:#ff7a1f; color:#fff; font-size:15px; font-weight:900;
     display:none; align-items:center; justify-content:center;
@@ -258,13 +295,23 @@
   .modeBtn.selected, .carBtn.selected { border-color:#ff7a1f;
     background:rgba(255,122,31,.16); box-shadow:0 0 0 1px #ff7a1f inset; }
   .modeBtn b, .carBtn b { display:block; font-size:13.5px; line-height:1.15; }
-  @media (max-width:760px){
+  @media (max-width:900px) and (min-width:601px){
     #carGridMain { grid-template-columns:repeat(3,1fr); }
     #mapGridMain { grid-template-columns:repeat(3,1fr); }
     .modeGrid { grid-template-columns:repeat(3,1fr); }
     .carGrid { grid-template-columns:repeat(3,1fr); }
-    .pickBtn { padding:9px 5px 8px; border-radius:15px; }
-    .pickBtn b { font-size:13px; }
+    #minimapWrap, #minimapCanvas { width:136px; height:auto; }
+    #minimapCanvas { height:136px; }
+    #camBtn, body.pov #camBtn { top:246px; }
+    #camLabel, body.pov #camLabel { top:304px; }
+  }
+  @media (max-width:600px){
+    #carGridMain { grid-template-columns:repeat(2,1fr); }
+    #mapGridMain { grid-template-columns:repeat(2,1fr); }
+    .modeGrid { grid-template-columns:repeat(2,1fr); }
+    .carGrid { grid-template-columns:repeat(2,1fr); }
+    .pickBtn { padding:9px 6px 8px; border-radius:13px; }
+    .pickBtn b { font-size:13.5px; }
     #menuCard { padding:14px 13px 11px; }
     #menuBackBtn svg { width:44px; }
     #menuBackBtn span { display:none; }
@@ -312,9 +359,9 @@
 
   /* watermark */
   #watermark { position:fixed; z-index:9; left:50%; transform:translateX(-50%);
-    bottom:calc(1px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
-    font-size:10.5px; font-weight:700; letter-spacing:.18em; color:rgba(255,255,255,.42);
-    text-shadow:0 1px 3px rgba(0,0,0,.7); pointer-events:none; user-select:none; }
+    bottom:calc(2px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    font-size:11.5px; font-weight:800; letter-spacing:.08em; color:rgba(241,245,249,.68);
+    text-shadow:0 1px 4px rgba(0,0,0,.85); pointer-events:none; user-select:none; white-space:nowrap; }
   #fullscreenBtn { background:rgba(20,22,25,.78); color:#fff; border:1px solid rgba(255,255,255,.25); border-radius:12px;
     padding:9px 14px; font-size:14px; font-weight:700; cursor:pointer; min-height:40px; }
   #fullscreenBtn:hover { background:rgba(40,44,50,.9); }
@@ -353,10 +400,15 @@
     #camBtn { width:46px; height:46px; left:10px; }
     #pauseBtn { width:44px; height:44px; }
     #topLeft { gap:8px; left:10px; }
-    #stageLabel { font-size:19px; }
-    #levelBtn { padding:7px 11px; font-size:12.5px; min-height:40px; }
+    #stageLabel { font-size:18px; }
+    #levelBtn { padding:7px 11px; font-size:12.5px; min-height:44px; }
+    #minimapWrap { top:64px; left:10px; width:116px; }
+    #minimapCanvas { width:116px; height:116px; }
+    #minimapFooter { font-size:9.5px; padding:2px 5px; }
+    #minimapOrient { display:none; }
     #parkChip { margin-left:6px; font-size:10.5px; padding:2px 8px 2px 7px; }
-    #camLabel { font-size:11px; left:10px; top:calc(42% + 52px); }
+    #camBtn, body.pov #camBtn { left:10px; top:208px; width:46px; height:46px; }
+    #camLabel, body.pov #camLabel, body.touch.pov #camLabel { font-size:11px; left:10px; top:260px; }
     body.touch #brakePedal { width:72px; height:104px; }
     body.touch #gasPedal { width:72px; height:152px; }
     body.touch #wheelWrap { width:44vw; }
@@ -484,4 +536,11 @@
   color: #7ee29a;
   font-weight: 700;
   padding-left: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

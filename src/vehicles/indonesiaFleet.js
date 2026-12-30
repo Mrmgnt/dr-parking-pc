@@ -177,6 +177,21 @@ export function loadGlbPrototype(filename) {
   return p;
 }
 
+const FLEET_GLB_FILES = [
+  'prius-low.glb',
+  'civic2023-low.glb',
+  'civic2015-low.glb',
+  'alphard-low.glb',
+  'angkot-low.glb',
+  'lcgc-low.glb',
+  'scooter-rider.glb',
+  'car-taillight.glb',
+  'sdd-office.glb',
+];
+export function preloadFleetGlbs() {
+  return Promise.allSettled(FLEET_GLB_FILES.map((f) => loadGlbPrototype(f)));
+}
+
 // Shared Clearcoat automotive paint cache so identical colors share 1 GPU material!
 const clearcoatPaintCache = new Map();
 function getClearcoatPaint(hexStr, roughness = 0.22, metalness = 0.45) {
@@ -295,10 +310,51 @@ const ANGKOT_PALETTE = [
 ];
 
 const SCOOTER_STYLES = {
-  grab_ojol: { body: '#181c22', jacket: '#17a84f', helmet: '#16b454', pants: '#22262e' },
-  vario_red: { body: '#c82323', jacket: '#eef2f7', helmet: '#1b1e24', pants: '#1f242c' },
-  scoopy_navy: { body: '#273a56', jacket: '#253966', helmet: '#edf1f7', pants: '#6e5239' },
+  grab_ojol: { body: '#1a1f27', jacket: '#117a3b', helmet: '#148f45', pants: '#1d222b' },
+  vario_red: { body: '#c42121', jacket: '#1e293b', helmet: '#15181e', pants: '#27313f' },
+  scoopy_navy: { body: '#253854', jacket: '#5c432d', helmet: '#8f2424', pants: '#212630' },
 };
+
+const PLATE_LETTERS = ['SYR', 'TZX', 'KJD', 'BFR', 'WMP', 'NRQ', 'VLA', 'HKS'];
+const plateMatCache = new Map();
+function getIndonesianPlateMat(seed = 0) {
+  const idx = Math.abs(seed) % 16;
+  if (plateMatCache.has(idx)) return plateMatCache.get(idx);
+  const num = 1042 + ((idx * 379) % 8800);
+  const suf = PLATE_LETTERS[idx % PLATE_LETTERS.length];
+  const c = document.createElement('canvas');
+  c.width = 192;
+  c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#101317';
+  g.fillRect(0, 0, 192, 64);
+  g.strokeStyle = '#e8edf2';
+  g.lineWidth = 4;
+  g.strokeRect(4, 4, 184, 56);
+  g.fillStyle = '#f5f8fc';
+  g.font = '900 28px Arial';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(`B ${num} ${suf}`, 96, 26);
+  g.font = '700 13px Arial';
+  g.fillStyle = '#cfd6df';
+  g.fillText('08 · 29', 96, 49);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.38, metalness: 0.15 });
+  plateMatCache.set(idx, mat);
+  return mat;
+}
+const sharedPlateGeo = new THREE.PlaneGeometry(0.44, 0.14);
+const sharedBikePlateGeo = new THREE.PlaneGeometry(0.22, 0.085);
+const sharedGrilleDarkMat = new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.48, metalness: 0.32 });
+const sharedChromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.16, metalness: 0.90 });
+const sharedMirrorHousingGeo = new THREE.SphereGeometry(0.082, 10, 8);
+sharedMirrorHousingGeo.scale(1.15, 0.72, 0.85);
+const sharedSharkFinGeo = new THREE.ConeGeometry(0.045, 0.13, 4);
+const sharedExhaustGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.14, 10);
+sharedExhaustGeo.rotateX(Math.PI / 2);
+const sharedEmblemGeo = new THREE.CircleGeometry(0.052, 12);
 
 export function isScooterType(type) {
   return type === 'grab_ojol' || type === 'vario_red' || type === 'scoopy_navy';
@@ -307,7 +363,7 @@ export function isScooterType(type) {
 /**
  * Builds a True 3D Sculpted Matic Scooter + 3D Articulated Rider from scooter-rider.glb!
  */
-export function buildIndonesianScooter(type = 'grab_ojol') {
+export function buildIndonesianScooter(type = 'grab_ojol', seed = 0) {
   const root = new THREE.Group();
   const st = SCOOTER_STYLES[type] || SCOOTER_STYLES.grab_ojol;
 
@@ -315,6 +371,13 @@ export function buildIndonesianScooter(type = 'grab_ojol') {
   const wheelNodes = [];
   let tailMeshes = [];
   let morphMeshes = [];
+
+  // Rear Indonesian motorcycle license plate
+  const bikePlate = new THREE.Mesh(sharedBikePlateGeo, getIndonesianPlateMat(seed + 5));
+  bikePlate.position.set(0, 0.56, 0.81);
+  bikePlate.rotation.x = -0.24;
+  bikePlate.layers.enable(3);
+  lod0.add(bikePlate);
 
   // Async mount of sculpted scooter-rider.glb (with real glTF Blendshape MorphTarget!)
   loadGlbPrototype('scooter-rider.glb')
@@ -397,7 +460,7 @@ export function buildIndonesianScooter(type = 'grab_ojol') {
  * Real Spinning Wheels, HDR Bloom Head/Brake Lamps, and 3-Tier Distance LOD!
  */
 export function buildIndonesianVehicle(type, variantIdx = 0) {
-  if (isScooterType(type)) return buildIndonesianScooter(type);
+  if (isScooterType(type)) return buildIndonesianScooter(type, variantIdx);
 
   const base = CAR_CONFIGS[type] || CAR_CONFIGS.lcgc;
   let bodyHex = base.bodyHex;
@@ -439,10 +502,49 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
     const dGeo = new THREE.PlaneGeometry(1.15, 0.23);
     const dL = new THREE.Mesh(dGeo, decalMat);
     dL.position.set(-w * 0.505, 0.66, 0.05); dL.rotation.y = -Math.PI / 2;
+    dL.layers.enable(3);
     const dR = new THREE.Mesh(dGeo, decalMat);
     dR.position.set(w * 0.505, 0.66, 0.05); dR.rotation.y = Math.PI / 2;
+    dR.layers.enable(3);
     lod0.add(dL, dR);
   }
+
+  // Crisp Indonesian front & rear license plates (B xxxx XXX) + chrome grille bar!
+  const plateMat = getIndonesianPlateMat(variantIdx);
+  const fPlate = new THREE.Mesh(sharedPlateGeo, plateMat);
+  fPlate.position.set(0, 0.42, -len * 0.5 - 0.015);
+  fPlate.rotation.y = Math.PI;
+  fPlate.layers.enable(3);
+  const rPlate = new THREE.Mesh(sharedPlateGeo, plateMat);
+  rPlate.position.set(0, 0.54, len * 0.5 + 0.015);
+  rPlate.layers.enable(3);
+  const chromeBar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.46, 0.045, 0.04), sharedChromeMat);
+  chromeBar.position.set(0, 0.62, -len * 0.5 + 0.01);
+  chromeBar.layers.enable(3);
+  const intakeMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.54, 0.15, 0.04), sharedGrilleDarkMat);
+  intakeMesh.position.set(0, 0.36, -len * 0.5 + 0.02);
+  intakeMesh.layers.enable(3);
+  const emblem = new THREE.Mesh(sharedEmblemGeo, sharedChromeMat);
+  emblem.position.set(0, 0.62, -len * 0.5 - 0.015);
+  emblem.rotation.y = Math.PI;
+  emblem.layers.enable(3);
+
+  // 3D Sculpted Side Wing-Mirrors + Roof Shark-Fin Antenna + Chrome Exhaust Tailpipe!
+  const bodyAccentMat = getClearcoatPaint(bodyHex, 0.24, 0.38);
+  const mirL = new THREE.Mesh(sharedMirrorHousingGeo, bodyAccentMat);
+  mirL.position.set(-w * 0.52, h * 0.65, -len * 0.16);
+  mirL.layers.enable(3);
+  const mirR = new THREE.Mesh(sharedMirrorHousingGeo, bodyAccentMat);
+  mirR.position.set(w * 0.52, h * 0.65, -len * 0.16);
+  mirR.layers.enable(3);
+  const fin = new THREE.Mesh(sharedSharkFinGeo, sharedGrilleDarkMat);
+  fin.position.set(0, h + 0.02, len * 0.22);
+  fin.layers.enable(3);
+  const exh = new THREE.Mesh(sharedExhaustGeo, sharedChromeMat);
+  exh.position.set(w * 0.26, 0.24, len * 0.5 - 0.02);
+  exh.layers.enable(3);
+
+  lod0.add(fPlate, rPlate, chromeBar, intakeMesh, emblem, mirL, mirR, fin, exh);
 
   // Mount real sculpted .glb prototype + Multi-Lens 3D Taillight/Headlight Cluster (ZERO blocky lamp boxes!)
   loadGlbPrototype(base.glb)
@@ -531,6 +633,8 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
 
   root.userData = {
     indonesianType: type,
+    halfW: w * 0.5,
+    halfLen: len * 0.5,
     lod0,
     lod1,
     lod2,
@@ -546,6 +650,10 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
   return root;
 }
 
+const LOD_NEAR = [95, 78, 60];
+const LOD_MID = [170, 145, 120];
+const LOD_FAR = [280, 240, 200];
+
 export function updateVehicleLOD(vehicleGroup, camInfo, qualityTier = 0, speed = 0, dt = 0) {
   const camX = typeof camInfo === 'number' ? camInfo : (camInfo?.x ?? 0);
   const camZ = typeof camInfo === 'number' ? 0 : (camInfo?.z ?? 0);
@@ -559,16 +667,17 @@ export function updateVehicleLOD(vehicleGroup, camInfo, qualityTier = 0, speed =
   const dot = dist > 0.5 ? (dx * fx + dz * fz) / dist : 1.0;
   const isBehind = dot < -0.22;
 
-  const farLimit = isBehind ? (keepRear ? 98 : 56) : 180;
-  vehicleGroup.visible = dist <= farLimit + (vehicleGroup.visible ? 0 : -4);
+  const tIdx = Math.max(0, Math.min(2, qualityTier | 0));
+  const farLimit = isBehind ? (keepRear ? 135 : 65) : LOD_FAR[tIdx];
+  vehicleGroup.visible = dist <= farLimit + (vehicleGroup.visible ? 0 : -5);
   if (!vehicleGroup.visible) return;
 
   const ud = vehicleGroup.userData;
   if (!ud.lod0) return;
-  const near = 35 - 6 * qualityTier;
-  const mid = 80 - 13 * qualityTier;
-  const full = !!ud.lod0.userData.ready && dist <= near + (ud.level === 0 ? 3 : 0);
-  const distant = !full && dist > mid - (ud.level === 2 ? 4 : 0);
+  const near = LOD_NEAR[tIdx];
+  const mid = LOD_MID[tIdx];
+  const full = !!ud.lod0.userData.ready && dist <= near + (ud.level === 0 ? 5 : 0);
+  const distant = !full && dist > mid - (ud.level === 2 ? 6 : 0);
   ud.level = full ? 0 : distant ? 2 : 1;
   ud.lod0.visible = full;
   ud.lod1.visible = !full && !distant;

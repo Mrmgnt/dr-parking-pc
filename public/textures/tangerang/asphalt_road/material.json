@@ -1,0 +1,32 @@
+{
+  "name": "asphalt_road",
+  "description": "Aspal gelap, marka putus-putus tengah, garis tepi kuning",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    1,
+    6
+  ],
+  "world_size_m_per_tile": [
+    7,
+    12
+  ],
+  "roughness_base": 0.95,
+  "metalness_base": 0.0,
+  "normal_scale_suggestion": 1.0,
+  "notes": "Orientasi: sumbu V (vertikal tekstur) = arah jalan. 1 tile lebar ~7m (2 lajur sempit); untuk jalan lebar pakai repeat X lebih besar dan marka akan berulang.",
+  "prototype": true,
+  "license": "Original photorealistic recreate (AI-generated + procedural detail, Muse quota); inspired by real Tangerang/Cililitan streetscape, no Google imagery, no brand logos.",
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, edge crossfade applied"
+}

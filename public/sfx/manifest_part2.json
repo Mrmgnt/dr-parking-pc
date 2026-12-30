@@ -1,0 +1,125 @@
+{
+  "count": 20,
+  "sfx": [
+    {
+      "file": "01_crash_pelan.wav",
+      "category": "crash",
+      "duration_sec": 0.6,
+      "description": "Nabrak pelan: thump lembut + gesek ringan"
+    },
+    {
+      "file": "02_crash_sedang.wav",
+      "category": "crash",
+      "duration_sec": 1.0,
+      "description": "Nabrak sedang: benturan + logam + kaca tipis"
+    },
+    {
+      "file": "03_crash_kenceng.wav",
+      "category": "crash",
+      "duration_sec": 1.5,
+      "description": "Nabrak kenceng: benturan keras + kaca pecah"
+    },
+    {
+      "file": "04_crash_kenceng_banget.wav",
+      "category": "crash",
+      "duration_sec": 2.2,
+      "description": "Nabrak kenceng banget: double impact + puing"
+    },
+    {
+      "file": "05_crash_gesek_bodi.wav",
+      "category": "crash",
+      "duration_sec": 1.4,
+      "description": "Gesek bodi / scrape logam"
+    },
+    {
+      "file": "06_crash_kaca_pecah.wav",
+      "category": "crash",
+      "duration_sec": 1.3,
+      "description": "Kaca pecah"
+    },
+    {
+      "file": "07_rem_cit_pelan.wav",
+      "category": "rem",
+      "duration_sec": 0.55,
+      "description": "Rem cit pelan (tire screech pendek)"
+    },
+    {
+      "file": "08_rem_cit_kenceng.wav",
+      "category": "rem",
+      "duration_sec": 1.0,
+      "description": "Rem cit kenceng (tire screech)"
+    },
+    {
+      "file": "09_rem_mendadak_panjang.wav",
+      "category": "rem",
+      "duration_sec": 2.2,
+      "description": "Rem mendadak panjang + thump berhenti"
+    },
+    {
+      "file": "10_dialog_ditabrak_gua.mp3",
+      "category": "dialog",
+      "duration_sec": 1.91,
+      "text": "Woi goblok, ditabrak gua!"
+    },
+    {
+      "file": "11_dialog_yang_bener_bawa_mobil.mp3",
+      "category": "dialog",
+      "duration_sec": 1.42,
+      "text": "Yang bener bawa mobil!"
+    },
+    {
+      "file": "12_dialog_mobil_penyok.mp3",
+      "category": "dialog",
+      "duration_sec": 2.07,
+      "text": "Aduh, mobil gua penyok nih!"
+    },
+    {
+      "file": "13_dialog_mata_di_mana.mp3",
+      "category": "dialog",
+      "duration_sec": 1.25,
+      "text": "Mata lu di mana sih?!"
+    },
+    {
+      "file": "14_dialog_rem_woi.mp3",
+      "category": "dialog",
+      "duration_sec": 1.61,
+      "text": "Rem woi, rem!"
+    },
+    {
+      "file": "15_dialog_jangan_motong.mp3",
+      "category": "dialog",
+      "duration_sec": 2.39,
+      "text": "Jangan motong jalan sembarangan!"
+    },
+    {
+      "file": "16_dialog_lampu_merah.mp3",
+      "category": "dialog",
+      "duration_sec": 2.05,
+      "text": "Lampu merah itu, berhenti!"
+    },
+    {
+      "file": "17_dialog_pelan_komplek.mp3",
+      "category": "dialog",
+      "duration_sec": 2.56,
+      "text": "Pelan-pelan woi, ini komplek!"
+    },
+    {
+      "file": "18_dialog_klakson_mulu.mp3",
+      "category": "dialog",
+      "duration_sec": 2.01,
+      "text": "Klakson mulu, sabar napa!"
+    },
+    {
+      "file": "19_dialog_parkir_bener.mp3",
+      "category": "dialog",
+      "duration_sec": 1.72,
+      "text": "Parkir yang bener dong!"
+    },
+    {
+      "file": "20_dialog_remnya_mana.mp3",
+      "category": "dialog",
+      "duration_sec": 2.14,
+      "text": "Gas terus, remnya mana?!"
+    }
+  ]
+}

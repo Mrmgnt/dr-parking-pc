@@ -1,0 +1,32 @@
+{
+  "name": "median_taman",
+  "description": "Median jalan taman: rumput/semak hijau + kanstin hitam-putih dua sisi",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    1,
+    8
+  ],
+  "world_size_m_per_tile": [
+    3,
+    16
+  ],
+  "roughness_base": 0.95,
+  "metalness_base": 0.0,
+  "normal_scale_suggestion": 1.0,
+  "notes": "Sumbu V = arah jalan; lebar tile 3m median. Pohon tanam sebagai mesh terpisah di atasnya.",
+  "prototype": true,
+  "license": "Original photorealistic recreate (AI-generated + procedural detail, Muse quota); inspired by real Tangerang/Cililitan streetscape, no Google imagery, no brand logos.",
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, edge crossfade applied"
+}

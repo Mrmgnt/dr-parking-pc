@@ -1,0 +1,69 @@
+{
+  "pack": "sfx-part3",
+  "trigger_rules": {
+    "tabrakan_sangat_kencang": "Nomor 01-02 diputar saat tabrakan sangat kencang.",
+    "teriakan_orang": "Nomor 03-10 teriakan orang sekitar saat crash/near-miss, pilih acak, jangan tumpuk semua sekaligus."
+  },
+  "files": [
+    {
+      "file": "01_astagfirullah_kecelakaan_a.mp3",
+      "category": "tabrakan_sangat_kencang",
+      "text": "Astagfirullah! Kecelakaan!",
+      "duration_sec": 2.87
+    },
+    {
+      "file": "02_astagfirullah_kecelakaan_b.mp3",
+      "category": "tabrakan_sangat_kencang",
+      "text": "Astagfirullah! Kecelakaan!",
+      "duration_sec": 2.81
+    },
+    {
+      "file": "03_goblok_lu.mp3",
+      "category": "teriakan_orang",
+      "text": "Goblok lu!",
+      "duration_sec": 1.44
+    },
+    {
+      "file": "04_tolol.mp3",
+      "category": "teriakan_orang",
+      "text": "Tolol!",
+      "duration_sec": 0.85
+    },
+    {
+      "file": "05_woi_goblok.mp3",
+      "category": "teriakan_orang",
+      "text": "Woi, goblok!",
+      "duration_sec": 1.42
+    },
+    {
+      "file": "06_bego_lu_nabrak_orang.mp3",
+      "category": "teriakan_orang",
+      "text": "Bego lu, nabrak orang!",
+      "duration_sec": 2.24
+    },
+    {
+      "file": "07_awas_awas_awas.mp3",
+      "category": "teriakan_orang",
+      "text": "Awas! Awas! Awas!",
+      "duration_sec": 1.87
+    },
+    {
+      "file": "08_ya_allah_mobilnya_hancur.mp3",
+      "category": "teriakan_orang",
+      "text": "Ya Allah, mobilnya hancur!",
+      "duration_sec": 2.89
+    },
+    {
+      "file": "09_tolong_ada_kecelakaan.mp3",
+      "category": "teriakan_orang",
+      "text": "Tolong! Ada kecelakaan!",
+      "duration_sec": 2.52
+    },
+    {
+      "file": "10_woi_tanggung_jawab_lu.mp3",
+      "category": "teriakan_orang",
+      "text": "Woi, tanggung jawab lu!",
+      "duration_sec": 1.89
+    }
+  ]
+}

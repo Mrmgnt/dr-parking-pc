@@ -97,6 +97,25 @@ function hornSound(){
    bisa di-unit-test idle/gas/shift/redline/N tanpa render. */
 var ENGINE_IDLE_RPM=800, ENGINE_REDLINE_RPM=6500, ENGINE_MAX_RPM=7000;
 var AUTO_SHIFT_UP=[3.0,5.0,7.2,9.4], AUTO_SHIFT_DOWN=[2.3,4.2,6.3,8.5];
+/* Profil performa mesin, top speed, rem, & karakter RPM berbeda tiap mobil:
+   McLaren jauh lebih kencang (~92 km/jam, 8500 RPM, 6-speed) dibanding Civic, Prius, & Alphard,
+   dan respons naik-turun RPM semua mobil jauh lebih sigap & agresif. */
+var CAR_PERF={
+  mclaren:  {fwd:6.4, taperV:14.5, taper:0.032, rev:1.85, brake:8.4, redline:8500, maxRpm:9000, maxSpeedKmh:100,
+    shiftUp:[5.2,9.0,13.0,17.2,21.4], shiftDown:[4.0,7.6,11.4,15.2,19.2], rpmK:15.0, tRate:6.0, audioPitch:1.24},
+  civic2023:{fwd:4.5, taperV:10.5, taper:0.044, rev:1.50, brake:6.6, redline:7200, maxRpm:8000, maxSpeedKmh:80,
+    shiftUp:[3.8,6.6,10.0,13.8], shiftDown:[3.0,5.6,8.6,12.2], rpmK:12.0, tRate:4.8, audioPitch:1.08},
+  civic2015:{fwd:4.0, taperV:9.6,  taper:0.050, rev:1.45, brake:6.2, redline:6800, maxRpm:7500, maxSpeedKmh:80,
+    shiftUp:[3.5,6.1,9.2,12.6], shiftDown:[2.7,5.1,8.0,11.0], rpmK:11.0, tRate:4.4, audioPitch:1.04},
+  prius:    {fwd:3.6, taperV:8.2,  taper:0.058, rev:1.35, brake:5.9, redline:6000, maxRpm:7000, maxSpeedKmh:60,
+    shiftUp:[3.2,5.6,8.2,11.0], shiftDown:[2.4,4.7,7.0,9.6], rpmK:10.0, tRate:4.0, audioPitch:0.94},
+  alphard:  {fwd:3.3, taperV:7.4,  taper:0.062, rev:1.30, brake:5.7, redline:6200, maxRpm:7000, maxSpeedKmh:60,
+    shiftUp:[3.0,5.2,7.6,10.2], shiftDown:[2.2,4.3,6.6,9.0], rpmK:9.5,  tRate:3.8, audioPitch:0.88}
+};
+function activeCarPerf(id){
+  var key=id||(typeof currentCarId!=="undefined"?currentCarId:"civic2023");
+  return CAR_PERF[key]||CAR_PERF.civic2023;
+}
 function createEngineState(){
   return {rpm:ENGINE_IDLE_RPM,throttle:0,autoGear:1,shiftTimer:0,shiftCount:0,targetRpm:ENGINE_IDLE_RPM};
 }
@@ -107,60 +126,62 @@ function resetEngineState(es){
   es.shiftTimer=0; es.shiftCount=0; es.targetRpm=ENGINE_IDLE_RPM;
   return es;
 }
-function coupledRpm(gear,speedAbs,autoGear){
+function coupledRpm(gear,speedAbs,autoGear,perf){
+  var p=perf||activeCarPerf();
   var s=Math.max(0,speedAbs);
-  if(gear==="R") return 1250+2100*Math.min(1,s/3.8);
-  /* band kecepatan tiap gigi D1-D5; RPM naik di dalam band, lalu
-     jatuh ke dasar band berikutnya saat shift up */
-  var starts=[0].concat(AUTO_SHIFT_UP), ends=AUTO_SHIFT_UP.concat([12.6]);
-  var lows=[1250,2300,2400,2450,2500], highs=[3600,3550,3500,3450,3350];
-  var g=Math.max(1,Math.min(5,autoGear||1))-1;
-  var f=Math.min(1,Math.max(0,(s-starts[g])/(ends[g]-starts[g])));
-  return lows[g]+(highs[g]-lows[g])*f;
+  if(gear==="R") return 1350+2600*Math.min(1,s/4.2);
+  var up=p.shiftUp;
+  var topBand=(up[up.length-1]||12)+4.5;
+  var starts=[0].concat(up), ends=up.concat([topBand]);
+  var maxG=starts.length;
+  var g=Math.max(1,Math.min(maxG,autoGear||1))-1;
+  var low=g===0?1400:(p.redline*0.42+g*140);
+  var high=p.redline*(0.76+Math.min(0.14,g*0.028));
+  var f=Math.min(1,Math.max(0,(s-starts[g])/Math.max(0.5,ends[g]-starts[g])));
+  return low+(high-low)*f;
 }
-function stepEngineModel(es,gear,gas,brake,v,dt,running){
+function stepEngineModel(es,gear,gas,brake,v,dt,running,perf){
+  var p=perf||activeCarPerf();
   dt=Math.max(0,Math.min(0.1,dt||0));
   if(running===false){
-    es.throttle=Math.max(0,es.throttle-4*dt);
+    es.throttle=Math.max(0,es.throttle-4.5*dt);
     es.targetRpm=0;
-    es.rpm+=(0-es.rpm)*(1-Math.exp(-3.2*dt));
+    es.rpm+=(0-es.rpm)*(1-Math.exp(-4.0*dt));
     if(es.rpm<1) es.rpm=0;
     return es;
   }
-  /* bukaan gas: ditahan makin terbuka, dilepas menutup lebih cepat */
   var throttleTarget=(gas&&!brake)?1:0;
   if(gas&&brake&&(gear==="N"||gear==="P")) throttleTarget=1; /* rev bebas */
-  if(gas&&brake&&(gear==="D"||gear==="R")) throttleTarget=0.72; /* stall converter */
-  var tRate=throttleTarget>es.throttle?2.6:4.0;
+  if(gas&&brake&&(gear==="D"||gear==="R")) throttleTarget=0.78; /* stall converter */
+  var tRate=throttleTarget>es.throttle?p.tRate:(p.tRate*1.35);
   es.throttle+=Math.max(-tRate*dt,Math.min(tRate*dt,throttleTarget-es.throttle));
   es.throttle=Math.max(0,Math.min(1,es.throttle));
   es.shiftTimer=Math.max(0,es.shiftTimer-dt);
   var speedAbs=Math.abs(v||0);
+  var up=p.shiftUp, dn=p.shiftDown;
   if(gear!=="D") es.autoGear=1;
   else if(es.shiftTimer<=0){
-    if(es.autoGear<AUTO_SHIFT_UP.length+1&&speedAbs>=AUTO_SHIFT_UP[es.autoGear-1]){
-      es.autoGear++; es.shiftTimer=0.16; es.shiftCount++;
-    }else if(es.autoGear>1&&speedAbs<=AUTO_SHIFT_DOWN[es.autoGear-2]){
-      es.autoGear--; es.shiftTimer=0.14; es.shiftCount++;
+    if(es.autoGear<up.length+1&&speedAbs>=up[es.autoGear-1]){
+      es.autoGear++; es.shiftTimer=0.11; es.shiftCount++;
+    }else if(es.autoGear>1&&speedAbs<=dn[es.autoGear-2]){
+      es.autoGear--; es.shiftTimer=0.10; es.shiftCount++;
     }
   }
   var target;
   if(gear==="N"||gear==="P"){
-    target=ENGINE_IDLE_RPM+es.throttle*5200; /* rev sampai ~6000 */
+    target=ENGINE_IDLE_RPM+es.throttle*(p.redline-ENGINE_IDLE_RPM);
   }else{
-    var coupled=coupledRpm(gear,speedAbs,es.autoGear);
-    /* lepas gas: RPM jatuh ke kisaran creep/coast; digas: beban mesin
-       menaikkan RPM di atas putaran roda, paling terasa saat launch */
+    var coupled=coupledRpm(gear,speedAbs,es.autoGear,p);
     target=Math.max(ENGINE_IDLE_RPM,
-      coupled*(0.45+0.55*es.throttle)+es.throttle*1200);
-    if(brake&&speedAbs<0.05) target=Math.min(target,2600); /* ditahan rem */
-    if(es.shiftTimer>0) target*=0.92; /* drop ekstra sesaat saat shift */
+      coupled*(0.42+0.58*es.throttle)+es.throttle*(p.redline*0.24));
+    if(brake&&speedAbs<0.05) target=Math.min(target,3200);
+    if(es.shiftTimer>0) target*=0.88;
   }
-  target=Math.min(ENGINE_REDLINE_RPM,target);
+  target=Math.min(p.redline,target);
   es.targetRpm=target;
-  var k=target>es.rpm?6.5:(es.shiftTimer>0?9.0:4.2);
+  var k=target>es.rpm?p.rpmK:(es.shiftTimer>0?(p.rpmK*1.25):(p.rpmK*0.65));
   es.rpm+=(target-es.rpm)*(1-Math.exp(-k*dt));
-  es.rpm=Math.max(0,Math.min(ENGINE_REDLINE_RPM,es.rpm));
+  es.rpm=Math.max(0,Math.min(p.redline,es.rpm));
   return es;
 }
 function autoGearLabel(gear,es){
@@ -193,13 +214,14 @@ function updateEngineAudio(){
   engineRpm=engineState.rpm;
   if(on&&!engineOsc) ensureEngine();
   if(!engineOsc||!AC) return;
-  var rpm=engineState.rpm, norm=Math.min(1,rpm/ENGINE_REDLINE_RPM);
-  var t=AC.currentTime, freq=34+rpm*0.026; /* 800rpm~55Hz, 6500rpm~203Hz */
-  engineOsc.frequency.setTargetAtTime(freq,t,0.04);
-  engineOsc2.frequency.setTargetAtTime(freq*0.5+2,t,0.04);
-  engineFilter.frequency.setTargetAtTime(240+rpm*0.16,t,0.04);
+  var p=activeCarPerf();
+  var rpm=engineState.rpm, norm=Math.min(1,rpm/p.redline);
+  var t=AC.currentTime, freq=(34+rpm*0.026)*(p.audioPitch||1);
+  engineOsc.frequency.setTargetAtTime(freq,t,0.03);
+  engineOsc2.frequency.setTargetAtTime(freq*0.5+2,t,0.03);
+  engineFilter.frequency.setTargetAtTime(240+rpm*0.18*(p.audioPitch||1),t,0.03);
   engineGain.gain.setTargetAtTime(
-    on?0.010+engineState.throttle*0.024+norm*0.018:0,t,0.05);
+    on?0.010+engineState.throttle*0.024+norm*0.018:0,t,0.04);
 }
 /* Sensor parkir seperti mobil asli: makin dekat obstacle, beep makin cepat.
    >1,5m diam · 1,5m = 600ms · 0,9m = 340ms · mendekati 0,3m = 80ms ·
@@ -312,7 +334,7 @@ document.getElementById("game").appendChild(renderer.domElement);
 var scene=new THREE.Scene();
 scene.background=new THREE.Color(0xa8c8dc);
 scene.fog=new THREE.Fog(0xa8c8dc,70,150);
-var camera=new THREE.PerspectiveCamera(46,window.innerWidth/window.innerHeight,0.1,460);
+var camera=new THREE.PerspectiveCamera(46,window.innerWidth/window.innerHeight,0.1,560);
 
 scene.add(new THREE.HemisphereLight(0xdff0ff,0x6a7a52,0.95));
 var sun=new THREE.DirectionalLight(0xfff2dd,2.0);
@@ -877,9 +899,9 @@ var mirrors=MIRROR_DEFS.map(function(d){
   rt.texture.magFilter=THREE.LinearFilter;
   rt.texture.wrapS=THREE.RepeatWrapping;
   rt.texture.repeat.x=-1; /* cermin: balik horizontal */
-  var cam=new THREE.PerspectiveCamera(d.fov,d.w/d.h,0.12,88);
+  var cam=new THREE.PerspectiveCamera(d.fov,d.w/d.h,0.12,145);
   /* Dedicated Ultra-Fast Mirror Layer 3 + Player Exterior Layer 2 ONLY!
-     Skips thousands of distant city buildings/trees/cables while showing player side fender sliver + near-field road/cars at 60 FPS! */
+     Shows complete near-field map (ground, sidewalks, curbs, buildings, gates, parked/NPC cars) at high FPS! */
   cam.layers.set(3);
   cam.layers.enable(2);
   var mat=new THREE.MeshBasicMaterial({map:rt.texture,toneMapped:false,depthTest:false,depthWrite:false});
@@ -926,17 +948,19 @@ function renderNextMirror(){
   mirrorReverseTilt+=(targetTilt-mirrorReverseTilt)*0.12;
   var targetPan=-(wheelAngleDeg/540)*0.9 + (turnSignal&&turnSignal.side?turnSignal.side*0.45:0);
   mirrorSteerPan+=(targetPan-mirrorSteerPan)*0.14;
+  var slot=mirrorCursor++;
   if(qualityTier<=1){
-    renderMirror(mirrors[0]);
+    /* Center mirror every frame (60Hz) + alternating/priority side mirror (30-60Hz) -> cuts POV GPU cost ~35% while staying buttery smooth! */
+    var sideIdx=(turnSignal&&turnSignal.side<0)?0:((turnSignal&&turnSignal.side>0)?2:(slot%2===0?0:2));
+    if(turnSignal&&turnSignal.side!==0 && slot%4===3) sideIdx=sideIdx===0?2:0;
     renderMirror(mirrors[1]);
-    renderMirror(mirrors[2]);
+    renderMirror(mirrors[sideIdx]);
     return;
   }
-  // One pass per Low frame. Never starve the opposite mirror during long turns.
-  var slot=mirrorCursor++%4;
+  var s4=slot%4;
   var side=turnSignal.side || (Math.abs(wheelAngleDeg)>15?Math.sign(wheelAngleDeg):0);
   var priority=side<0?0:(side>0?2:1);
-  var index=slot%2===0?priority:(slot===1?(priority+1)%3:(priority+2)%3);
+  var index=s4%2===0?priority:(s4===1?(priority+1)%3:(priority+2)%3);
   renderMirror(mirrors[index]);
 }
 /* indikator sein di dashboard (panah hijau berkedip).
@@ -1107,13 +1131,16 @@ function makeDialTexture(maxValue,step,label,redFrom){
   tex.colorSpace=THREE.SRGBColorSpace;
   return tex;
 }
+var _rpmDialCache={}, _speedDialCache={};
 function rpmDialTexture(){
-  if(!_rpmDialTex) _rpmDialTex=makeDialTexture(7,0.5,"rpm x1000",6.5);
-  return _rpmDialTex;
+  var p=activeCarPerf(), k=p.maxRpm;
+  if(!_rpmDialCache[k]) _rpmDialCache[k]=makeDialTexture(Math.round(p.maxRpm/1000),1,"rpm x1000",p.redline/1000);
+  return _rpmDialCache[k];
 }
 function speedDialTexture(){
-  if(!_speedDialTex) _speedDialTex=makeDialTexture(60,10,"km/h",50);
-  return _speedDialTex;
+  var p=activeCarPerf(), k=p.maxSpeedKmh;
+  if(!_speedDialCache[k]) _speedDialCache[k]=makeDialTexture(k,k>=100?20:10,"km/h",k*0.82);
+  return _speedDialCache[k];
 }
 /* layar digital kecil di antara dua dial cluster: speed + RPM + gigi,
    digambar ulang hanya saat nilai tampil berubah */
@@ -1466,12 +1493,17 @@ var MODES={
     rects:[], lines:[],
     objective:"Jalan raya ±320 m, 3 jalur searah ke timur. Ikuti rambu checkpoint: pindah ke jalur TENGAH, lalu KANAN, lalu balik KIRI — nyalakan sein dulu (Z kiri / X kanan) biar mobil lain ngalah membuka celah. Di ujung keluar kiri, parkir rapi di kotak target, berhenti, masuk P." }
 };
-if(window.__DRP_MODULES__ && window.__DRP_MODULES__.INDONESIA_ROUTE_MODES){
+if(window.__DRP_MODULES__ && window.__DRP_MODULES__.UNIFIED_CITY_MODES){
+  Object.keys(window.__DRP_MODULES__.UNIFIED_CITY_MODES).forEach(function(k){
+    MODES[k]=window.__DRP_MODULES__.UNIFIED_CITY_MODES[k];
+  });
+}else if(window.__DRP_MODULES__ && window.__DRP_MODULES__.INDONESIA_ROUTE_MODES){
   Object.keys(window.__DRP_MODULES__.INDONESIA_ROUTE_MODES).forEach(function(k){
     MODES[k]=window.__DRP_MODULES__.INDONESIA_ROUTE_MODES[k];
   });
 }
-var currentMode="stage";
+var currentMode="freeroam";
+if(!MODES[currentMode]) currentMode="stage";
 try{ var savedMode=localStorage.getItem("drParkingMode"); if(savedMode==="cipondoh_alsut") savedMode="cipondoh_tangcity"; if(savedMode&&MODES[savedMode]) currentMode=savedMode; }catch(e){}
 
 /* parked obstacle cars (clean-room) */
@@ -2973,7 +3005,7 @@ var MALL_WALLS=[
   {x:-28,z:-4,hw:0.3,hd:20,label:"dinding mall",levels:[0,1,2]},
   {x:-28,z:20,hw:0.3,hd:4,label:"dinding mall",levels:[1,2]},
   {x:-31.5,z:16.8,hw:3.5,hd:0.3,label:"pembatas jalan masuk",levels:[0]},
-  {x:-35,z:20.25,hw:0.3,hd:3.6,label:"pembatas jalan masuk",levels:[0]},
+  /* gerbang barat (-35, 20.25) dibuka penuh menyambung langsung ke Jalan Raya PGC di Unified City! */
   /* pembatas deck L2 (mulut timur: jembatan z -6..3, ramp A z 6..18) */
   {x:-9,z:18,hw:18,hd:0.18,label:"pembatas lantai 2",levels:[1]},
   {x:-9,z:-6,hw:18,hd:0.18,label:"pembatas lantai 2",levels:[1]},
@@ -3089,7 +3121,7 @@ function mallCollision(x,z,a,y){
   if(circleHitsCompound(MALL.rampA.cx,MALL.rampA.cz,MALL.rin-0.05,boxes)||
      circleHitsCompound(MALL.rampB.cx,MALL.rampB.cz,MALL.rin-0.05,boxes))
     return "inti ramp";
-  var parked=MODES.mall.parked;
+  var parked=MODES[currentMode]?MODES[currentMode].parked:MODES.mall.parked;
   for(j=0;j<parked.length;j++){
     var pk=parked[j];
     if(Math.abs((pk.y||0)-y)>1.7) continue; /* beda lantai: tidak nabrak */
@@ -3594,7 +3626,7 @@ function updateInstrumentHud(speedKmh,rpm,gearLabel,throttle){
   rpmValueEl.innerHTML=rpmShown+" <small>RPM</small>";
   gasValueEl.textContent=Math.round(throttle*100)+"%";
   autoGearEl.textContent=gearLabel;
-  var pct=Math.max(0,Math.min(100,rpm/ENGINE_MAX_RPM*100));
+  var pct=Math.max(0,Math.min(100,rpm/activeCarPerf().maxRpm*100));
   rpmFillEl.style.width=pct+"%";
   rpmNeedleEl.style.left=pct+"%";
 }
@@ -3605,7 +3637,10 @@ function fmtTime(t){ var m=Math.floor(t/60), s=t-m*60;
 function resetCar(){
   if(typeof epbOn!=="undefined"){ epbOn=false; if(typeof updateEpbUI==="function") updateEpbUI(); }
   if(typeof prevCarPose!=="undefined") prevCarPose.valid=false;
+  if(crashCtrl) crashCtrl.reset();
+  if(streetAudio) streetAudio.stopAll();
   carState={x:START.x,z:START.z,a:START.a,v:0,steer:0,gear:"D",y:START.y||0,pitch:0};
+  lastSafeRoadPose={x:START.x,z:START.z,a:START.a,y:START.y||0,valid:true};
   checkpoint=false; elapsed=0; winHoldT=0; roadStep=0; roadHoldT=0;
   input={gas:false,brake:false,left:false,right:false};
   keyPedals.gas=false; keyPedals.brake=false;
@@ -3619,6 +3654,9 @@ function resetCar(){
   targetMat.color.setHex(0xf2f4f6); targetFill.material.opacity=0;
   targetFill.material.color.setHex(0x2fe05c);
   if(typeof resetNpcTraffic==="function") resetNpcTraffic();
+  if(unifiedCity && unifiedCity.clearSpawnZone){
+    unifiedCity.clearSpawnZone(carState.x,carState.z,34);
+  }
 }
 /* Chip status parkir kecil di status bar (pengganti kotak teks
    informasi besar yang dihilangkan): titik + teks pendek, warnanya
@@ -3626,14 +3664,25 @@ function resetCar(){
    tapi DOM cuma disentuh saat statusnya berubah. */
 var parkChipState="";
 function updateParkChip(assess){
+  var mode=MODES[currentMode]||{};
+  if(mode.isFreeRoam){
+    if(parkChipState==="freeroam") return;
+    parkChipState="freeroam";
+    var chip0=$("parkChip"); if(!chip0) return;
+    chip0.className="ok";
+    $("parkChipText").textContent="Jelajah Kota \u221e";
+    return;
+  }
   if(!assess) assess=assessTarget();
+  var hwyLen=(mode.hwySteps?mode.hwySteps.length:ROAD.steps.length);
   var gateOpen=(currentMode==="stage"?checkpoint:
     currentMode==="mall"?(checkpoint&&(carState.y||0)>6):
     currentMode==="jalanraya"?checkpoint:true);
   var key,text,cls;
   if(state==="win"){ key="win"; text="Parkir pas ✓"; cls="ok"; }
-  else if(currentMode==="jalanraya"&&roadStep<ROAD.steps.length){
-    key="road"+roadStep; text="➜ Jalur "+ROAD.steps[roadStep].short; cls="near"; }
+  else if(currentMode==="jalanraya"&&roadStep<hwyLen){
+    var stShort=(mode.hwySteps?mode.hwySteps[roadStep].short:ROAD.steps[roadStep].short);
+    key="road"+roadStep; text="➜ Jalur "+stShort; cls="near"; }
   else if(currentMode==="jalanraya"&&!assess.near){
     key="roadpark"; text="➜ Parkir di ujung"; cls="near"; }
   else if(assess.ok&&gateOpen){ key="ok"; text="Pas — masuk P"; cls="ok"; }
@@ -3648,15 +3697,21 @@ function updateParkChip(assess){
 }
 function updateObjective(){
   var mode=MODES[currentMode];
+  if(mode && mode.isFreeRoam){
+    updateParkChip(null);
+    objectiveEl.textContent=mode.objective;
+    return;
+  }
   var assess=assessTarget();
   updateParkChip(assess);
+  var hwyStepsArr=mode.hwySteps||ROAD.steps;
   var gateOpen=(currentMode==="stage"?checkpoint:
     currentMode==="mall"?(checkpoint&&(carState.y||0)>6):
     currentMode==="jalanraya"?checkpoint:true);
-  if(state==="win") objectiveEl.textContent="Mantap! Parkir rapi. Tekan Enter buat main lagi, atau pilih map lain di layar menang.";
-  else if(currentMode==="jalanraya"&&roadStep<ROAD.steps.length)
-    objectiveEl.textContent=ROAD.steps[roadStep].label+
-      " (checkpoint di gerbang hijau depan). Sein dulu biar mobil lain ngalah.";
+  if(state==="win") objectiveEl.textContent="Mantap! Parkir rapi. Tekan Enter buat main lagi, atau pilih level lain di layar menang.";
+  else if(currentMode==="jalanraya"&&roadStep<hwyStepsArr.length)
+    objectiveEl.textContent=hwyStepsArr[roadStep].label+
+      " (gerbang hijau di depan). Nyalakan sein (Z/X) dulu.";
   else if(currentMode==="jalanraya"&&!assess.near)
     objectiveEl.textContent="Checkpoint beres ✓ Lanjut ke ujung, keluar kiri ke teluk parkir, parkir di kotak target, berhenti, masuk P.";
   else if(assess.ok) objectiveEl.textContent = gateOpen
@@ -3677,18 +3732,43 @@ function updateObjective(){
   }
   else objectiveEl.textContent=mode.objective;
 }
-var modeBuilt={traffic:false,jalanraya:false,mall:false,pgc_dewi:false,cipondoh_tangcity:false};
+var modeBuilt={traffic:false,jalanraya:false,mall:false,pgc_dewi:false,cipondoh_tangcity:false,unified:false};
 var idRoutes={pgc_dewi:null,cipondoh_tangcity:null};
+var unifiedCity=null;
 var visualUpgrades=null, extCarLights=null, postProcess=null, planarMgr=null, volumetricMgr=null;
+var crashCtrl=null, streetAudio=null, minimapCtrl=null, menuBgm=null, lastDistrictLabel="", voiceToastTimer=null;
+var lastSafeRoadPose={x:0,z:0,a:0,y:0,valid:false}, safePoseAcc=0;
+function showVoiceToast(msg){
+  var vt=$("voiceToast"); if(!vt) return;
+  vt.textContent=msg;
+  vt.classList.remove("hidden");
+  if(voiceToastTimer) clearTimeout(voiceToastTimer);
+  voiceToastTimer=setTimeout(function(){ vt.classList.add("hidden"); },2900);
+}
+function isInPgcMallFootprint(x,z){
+  return x>-35.2 && x<33.5 && z>-24.5 && z<24.5;
+}
+function isVehicleCollisionLabel(hit){
+  return /kendaraan|motor|ojol|mobil/i.test(hit||"");
+}
 function ensureModeBuilt(id){
-  /* geometri map berat (mall/jalan raya/lalu lintas) dibangun sekali,
-     hanya saat map itu pertama dipilih: menu + map ringan kebuka cepat */
+  var M=window.__DRP_MODULES__;
+  if(M && M.buildUnifiedLoopCity){
+    if(!modeBuilt.unified){
+      modeBuilt.unified=true;
+      if(!modeBuilt.mall){ modeBuilt.mall=true; buildMall(); }
+      unifiedCity=M.buildUnifiedLoopCity(visualUpgrades?visualUpgrades.pbr:null,{planar:planarMgr,volumetric:volumetricMgr});
+      scene.add(unifiedCity.group);
+      if(legacyMapsMgr) legacyMapsMgr.onModeChanged("mall");
+    }
+    return;
+  }
+  /* fallback lama bila unifiedCity belum dimuat */
   if(id==="traffic"&&!modeBuilt.traffic){ modeBuilt.traffic=true; buildTraffic(); }
   else if(id==="jalanraya"&&!modeBuilt.jalanraya){ modeBuilt.jalanraya=true; buildRoad(); }
   else if(id==="mall"&&!modeBuilt.mall){ modeBuilt.mall=true; buildMall(); }
   else if(id==="pgc_dewi"&&!modeBuilt.pgc_dewi){
     modeBuilt.pgc_dewi=true;
-    var M=window.__DRP_MODULES__;
     if(M && M.buildPgcDewiSartika){
       idRoutes.pgc_dewi=M.buildPgcDewiSartika(visualUpgrades?visualUpgrades.pbr:null,{planar:planarMgr,volumetric:volumetricMgr});
       scene.add(idRoutes.pgc_dewi.group);
@@ -3697,63 +3777,94 @@ function ensureModeBuilt(id){
   }
   else if(id==="cipondoh_tangcity"&&!modeBuilt.cipondoh_tangcity){
     modeBuilt.cipondoh_tangcity=true;
-    var M2=window.__DRP_MODULES__;
-    if(M2 && M2.buildCipondohTangcity){
-      idRoutes.cipondoh_tangcity=M2.buildCipondohTangcity(visualUpgrades?visualUpgrades.pbr:null,{planar:planarMgr,volumetric:volumetricMgr});
+    if(M && M.buildCipondohTangcity){
+      idRoutes.cipondoh_tangcity=M.buildCipondohTangcity(visualUpgrades?visualUpgrades.pbr:null,{planar:planarMgr,volumetric:volumetricMgr});
       scene.add(idRoutes.cipondoh_tangcity.group);
       if(planarMgr) planarMgr.setActiveTag(id);
     }
   }
 }
-function isIdRoute(id){ return id==="pgc_dewi"||id==="cipondoh_tangcity"; }
+function isIdRoute(id){ return !!unifiedCity || id==="pgc_dewi"||id==="cipondoh_tangcity"||id==="freeroam"; }
 function applyMode(id){
   if(id==="cipondoh_alsut") id="cipondoh_tangcity";
-  if(!MODES[id]) id="stage";
+  if(!MODES[id]) id=MODES.freeroam?"freeroam":"stage";
   ensureModeBuilt(id);
   currentMode=id;
   try{ localStorage.setItem("drParkingMode",id); }catch(e){}
   var mode=MODES[id], isStage=(id==="stage"), isMall=(id==="mall"),
-      isTraffic=(id==="traffic"), isRoad=(id==="jalanraya"), isIndo=isIdRoute(id);
+      isTraffic=(id==="traffic"), isRoad=(id==="jalanraya"), isIndo=isIdRoute(id),
+      useUnified=!!unifiedCity;
   START={x:mode.start.x,z:mode.start.z,a:mode.start.a,y:mode.start.y||0};
   TARGET={x:mode.target.x,z:mode.target.z,w:mode.target.w,l:mode.target.l,a:mode.target.a,
     angleTol:mode.target.angleTol,allowReverse:mode.target.allowReverse,y:mode.target.y||0};
-  ARENA=isMall?{x:34,z:25}:(isRoad?{x:340,z:80}:(isIndo?{x:460,z:65}:{x:17,z:11}));
-  scene.fog.near=(isRoad||isIndo)?80:70; scene.fog.far=isIndo?[245,210,180][qualityTier]:(isRoad?245:150);
-  mallGroup.visible=isMall;
-  trafficGroup.visible=isTraffic;
-  roadGroup.visible=isRoad;
-  if(idRoutes.pgc_dewi) idRoutes.pgc_dewi.group.visible=(id==="pgc_dewi");
-  if(idRoutes.cipondoh_tangcity) idRoutes.cipondoh_tangcity.group.visible=(id==="cipondoh_tangcity");
-  if(planarMgr) planarMgr.setActiveTag(id);
-  ground.visible=!isRoad&&!isIndo;
-  npcGroups.forEach(function(g){ g.visible=isTraffic||isRoad; });
-  asphalt.visible=!isMall&&!isRoad&&!isIndo;
-  grassStrips.forEach(function(m){ m.visible=!isMall&&!isRoad&&!isIndo; });
-  /* gedung dekorasi: di mall digeser jauh ke luar arena mall */
-  buildingMeshes.forEach(function(g){
-    var pos=isMall?g.userData.mall:g.userData.home;
-    g.position.set(pos[0],0,pos[1]);
-    g.visible=!isRoad&&!isIndo;
-  });
-  curbGroups.forEach(function(g){ g.visible=!isMall&&!isRoad&&!isIndo; });
-  dashMeshes.forEach(function(m){ m.visible=!isMall&&!isTraffic&&!isRoad&&!isIndo; });
-  lampMeshes.forEach(function(m){ m.visible=!isMall&&!isRoad&&!isIndo; });
-  /* stage-only props */
-  islandParts.forEach(function(p){ p.visible=isStage; });
-  islandTree.visible=isStage;
-  barrierGroups.forEach(function(g){ g.visible=isStage; });
-  coneGroups.forEach(function(g){ g.visible=isStage; });
-  tireGroups.forEach(function(g){ g.visible=isStage; });
-  if(signGroup) signGroup.visible=isStage;
-  /* target + start boxes follow the layout */
+  ARENA=useUnified?{x:900,z:900}:(isMall?{x:34,z:25}:(isRoad?{x:340,z:80}:(isIndo?{x:460,z:65}:{x:17,z:11})));
+  scene.fog.near=(useUnified||isRoad||isIndo)?145:85;
+  scene.fog.far=(useUnified||isRoad||isIndo)?[390,320,260][qualityTier]:185;
+
+  if(useUnified){
+    /* 1 Kota Terpadu: Gedung Parkir Mall PGC & seluruh distrik kota SELALU tampil,
+       ganti level cukup memindahkan spawn, kotak target, dan mobil parkir penghalang! */
+    unifiedCity.group.visible=true;
+    mallGroup.visible=true;
+    trafficGroup.visible=false;
+    roadGroup.visible=false;
+    ground.visible=false;
+    asphalt.visible=false;
+    npcGroups.forEach(function(g){ g.visible=false; });
+    grassStrips.forEach(function(m){ m.visible=false; });
+    buildingMeshes.forEach(function(g){ g.visible=false; });
+    curbGroups.forEach(function(g){ g.visible=false; });
+    dashMeshes.forEach(function(m){ m.visible=false; });
+    lampMeshes.forEach(function(m){ m.visible=false; });
+    islandParts.forEach(function(p){ p.visible=false; });
+    islandTree.visible=false;
+    barrierGroups.forEach(function(g){ g.visible=false; });
+    coneGroups.forEach(function(g){ g.visible=false; });
+    tireGroups.forEach(function(g){ g.visible=false; });
+    if(signGroup) signGroup.visible=false;
+    if(legacyMapsMgr && legacyMapsMgr.arenaApronGroup) legacyMapsMgr.arenaApronGroup.visible=false;
+    if(planarMgr) planarMgr.setActiveTag("mall");
+  }else{
+    mallGroup.visible=isMall;
+    trafficGroup.visible=isTraffic;
+    roadGroup.visible=isRoad;
+    if(idRoutes.pgc_dewi) idRoutes.pgc_dewi.group.visible=(id==="pgc_dewi");
+    if(idRoutes.cipondoh_tangcity) idRoutes.cipondoh_tangcity.group.visible=(id==="cipondoh_tangcity");
+    if(planarMgr) planarMgr.setActiveTag(id);
+    ground.visible=!isRoad&&!isIndo;
+    npcGroups.forEach(function(g){ g.visible=isTraffic||isRoad; });
+    asphalt.visible=!isMall&&!isRoad&&!isIndo;
+    grassStrips.forEach(function(m){ m.visible=!isMall&&!isRoad&&!isIndo; });
+    buildingMeshes.forEach(function(g){
+      var pos=isMall?g.userData.mall:g.userData.home;
+      g.position.set(pos[0],0,pos[1]);
+      g.visible=!isRoad&&!isIndo;
+    });
+    curbGroups.forEach(function(g){ g.visible=!isMall&&!isRoad&&!isIndo; });
+    dashMeshes.forEach(function(m){ m.visible=!isMall&&!isTraffic&&!isRoad&&!isIndo; });
+    lampMeshes.forEach(function(m){ m.visible=!isMall&&!isRoad&&!isIndo; });
+    islandParts.forEach(function(p){ p.visible=isStage; });
+    islandTree.visible=isStage;
+    barrierGroups.forEach(function(g){ g.visible=isStage; });
+    coneGroups.forEach(function(g){ g.visible=isStage; });
+    tireGroups.forEach(function(g){ g.visible=isStage; });
+    if(signGroup) signGroup.visible=isStage;
+  }
+  /* target + start boxes follow the layout (hidden in Free Roam so city roads stay natural!) */
+  var showBoxes=!mode.isFreeRoam;
   [[targetMat,TARGET],[startBoxMat,{x:START.x,z:START.z,w:TARGET.w,l:TARGET.l,a:START.a,y:START.y}]].forEach(function(pair){
     var g=pair[0].userData.group, t=pair[1];
+    g.visible=showBoxes;
     g.position.set(t.x,t.y||0,t.z); g.rotation.y=t.a;
     g.scale.set(t.w/pair[0].userData.baseW,1,t.l/pair[0].userData.baseL);
   });
+  targetFill.visible=showBoxes;
   targetFill.position.set(TARGET.x,0.03+(TARGET.y||0),TARGET.z);
   targetFill.rotation.y=TARGET.a; targetFill.scale.set(TARGET.w,1,TARGET.l);
-  if(pPaint){ pPaint.position.set(TARGET.x,0.035+(TARGET.y||0),TARGET.z); pPaint.rotation.y=TARGET.a; }
+  if(pPaint){
+    pPaint.visible=showBoxes;
+    pPaint.position.set(TARGET.x,0.035+(TARGET.y||0),TARGET.z); pPaint.rotation.y=TARGET.a;
+  }
   /* parked obstacle cars: model 3D-nya lazy saat MULAI (ensureModelsForRun),
      di menu cukup mobil clean-room cadangan yang tampil */
   parkedGroups.forEach(function(g,i){
@@ -3775,8 +3886,9 @@ function applyMode(id){
     line.layers.enable(3); /* tampil tajam di spion POV Layer 3! */
     modeProps.add(line);
   });
-  if(legacyMapsMgr) legacyMapsMgr.onModeChanged(id);
+  if(!unifiedCity && legacyMapsMgr) legacyMapsMgr.onModeChanged(id);
   /* labels */
+  lastDistrictLabel=mode.label;
   $("stageLabel").textContent=mode.label;
   document.querySelectorAll(".modeBtn").forEach(function(b){
     b.classList.toggle("selected",b.getAttribute("data-mode")===id);
@@ -3794,7 +3906,7 @@ function toggleEpb(){
   epbOn=!epbOn;
   updateEpbUI();
   beep(epbOn?320:460,0.08,"triangle",0.08);
-  objectiveEl.textContent=epbOn?"Rem tangan (EPB) AKTIF. Tekan SPACE untuk melepas.":"Rem tangan (EPB) dilepas.";
+  objectiveEl.textContent=epbOn?"Rem tangan (EPB) AKTIF. Tekan B untuk melepas.":"Rem tangan (EPB) dilepas.";
 }
 function setGear(g,quiet){
   if(carState.gear===g) return true;
@@ -3851,9 +3963,8 @@ function setCamMode(m,quiet){
   camera.layers.enable(0);
   if(pov){ camera.layers.enable(1); camera.layers.disable(2); }
   else{ camera.layers.disable(1); camera.layers.enable(2); }
-  /* HUD wheel doubles the 3D wheel in POV: hide on desktop, but on touch
-     it is the only steering, so keep it (smaller, semi-transparent) */
-  $("wheelWrap").style.display=(pov&&!IS_TOUCH)?"none":"";
+  /* Stir kanan tetap selalu tampil di mode POV (penting untuk kontrol sentuh/mobile maupun drag mouse di POV!) */
+  $("wheelWrap").style.display="";
   document.body.classList.toggle("pov",pov);
   camera.fov=pov?povFov():46;
   camera.near=pov?0.05:0.1;
@@ -3861,6 +3972,7 @@ function setCamMode(m,quiet){
   layoutCockpitMirrors(); layoutCockpitRoof();
   $("camLabel").textContent="Kamera: "+CAM_NAMES[camMode]+" · C";
   showCamLabel();
+  if(planarMgr) planarMgr.setPovMode(pov);
   if(pov){
     /* isi ketiga spion sekali saat masuk POV biar tidak hitam/kosong */
     car.position.set(carState.x,carState.y||0,carState.z); car.rotation.y=carState.a;
@@ -3880,22 +3992,32 @@ function setCamMode(m,quiet){
    inset 3cm per sisi dari bodi visual, jadi sudut membulat tidak lagi
    false-positive "belum nabrak sudah FAILED". Epsilon SAT cuma 1mm. */
 var CAR_COLLIDERS={
-  civic2023:{bodyHW:0.941,bumperHW:0.863},
-  civic2015:{bodyHW:0.962,bumperHW:0.893},
-  alphard:  {bodyHW:0.852,bumperHW:0.833},
-  prius:    {bodyHW:0.885,bumperHW:0.804},
-  mclaren:  {bodyHW:0.959,bumperHW:0.847},
-  clean:    {bodyHW:0.920,bumperHW:0.850} /* mobil cadangan clean-room */
+  civic2023:{bodyHW:0.941,bumperHW:0.863,halfLen:2.22,mainHd:1.60},
+  civic2015:{bodyHW:0.962,bumperHW:0.893,halfLen:2.22,mainHd:1.60},
+  alphard:  {bodyHW:0.852,bumperHW:0.833,halfLen:2.22,mainHd:1.64},
+  prius:    {bodyHW:0.885,bumperHW:0.804,halfLen:2.20,mainHd:1.56},
+  mclaren:  {bodyHW:0.959,bumperHW:0.847,halfLen:2.20,mainHd:1.52},
+  clean:    {bodyHW:0.900,bumperHW:0.820,halfLen:2.18,mainHd:1.56}
 };
-var COLLIDER_INSET=0.03, COLLIDER_HALF_LEN=2.22, COLLIDER_MAIN_HD=1.62;
+var COLLIDER_INSET=0.06, COLLIDER_HALF_LEN=2.20, COLLIDER_MAIN_HD=1.58;
 function colliderSpec(id){ return CAR_COLLIDERS[id]||CAR_COLLIDERS.clean; }
 function playerColliderSpec(){
   return (typeof playerModelLoadedFor!=="undefined"&&playerModelLoadedFor===currentCarId)
     ? colliderSpec(currentCarId) : CAR_COLLIDERS.clean;
 }
+function npcColliderSpec(i){
+  var g=npcGroups[i];
+  if(g&&g.userData.modelId) return colliderSpec(g.userData.modelId);
+  var cl=g&&g.userData.clean;
+  if(cl&&cl.userData&&cl.userData.halfW&&cl.userData.halfLen){
+    var hw=cl.userData.halfW, hl=cl.userData.halfLen;
+    return {bodyHW:hw,bumperHW:hw*0.92,halfLen:hl,mainHd:hl*0.72};
+  }
+  return CAR_COLLIDERS.clean;
+}
 function carPoints(x,z,a){
   var fx=-Math.sin(a), fz=-Math.cos(a), rx=Math.cos(a), rz=-Math.sin(a);
-  var pts=[], L=2.25, W=playerColliderSpec().bodyHW;
+  var sp=playerColliderSpec(), pts=[], L=(sp.halfLen||COLLIDER_HALF_LEN)+0.03, W=sp.bodyHW;
   [[L,W],[L,-W],[-L,W],[-L,-W],[L,0],[-L,0],[0,W],[0,-W]].forEach(function(p){
     pts.push([x+fx*p[0]+rx*p[1], z+fz*p[0]+rz*p[1]]);
   });
@@ -3904,9 +4026,10 @@ function carPoints(x,z,a){
 /* 3 OBB: tengah + bumper depan/belakang (offset sepanjang arah hadap) */
 function compoundBoxes(x,z,a,spec){
   var fx=-Math.sin(a), fz=-Math.cos(a);
-  var bhd=(COLLIDER_HALF_LEN-COLLIDER_MAIN_HD)/2, boff=COLLIDER_MAIN_HD+bhd;
+  var hl=spec.halfLen||COLLIDER_HALF_LEN, mhd=spec.mainHd||COLLIDER_MAIN_HD;
+  var bhd=Math.max(0.15,(hl-mhd)/2), boff=mhd+bhd;
   return [
-    {x:x,z:z,hw:spec.bodyHW-COLLIDER_INSET,hd:COLLIDER_MAIN_HD,a:a},
+    {x:x,z:z,hw:spec.bodyHW-COLLIDER_INSET,hd:mhd,a:a},
     {x:x+fx*boff,z:z+fz*boff,hw:spec.bumperHW-COLLIDER_INSET,hd:bhd,a:a},
     {x:x-fx*boff,z:z-fz*boff,hw:spec.bumperHW-COLLIDER_INSET,hd:bhd,a:a}
   ];
@@ -3915,7 +4038,7 @@ function compoundBoxes(x,z,a,spec){
 function compoundOutline(x,z,a,spec){
   var fx=-Math.sin(a), fz=-Math.cos(a), rx=Math.cos(a), rz=-Math.sin(a);
   var M=spec.bodyHW-COLLIDER_INSET, B=spec.bumperHW-COLLIDER_INSET;
-  var L=COLLIDER_HALF_LEN, D=COLLIDER_MAIN_HD;
+  var L=spec.halfLen||COLLIDER_HALF_LEN, D=spec.mainHd||COLLIDER_MAIN_HD;
   return [[L,B],[D,B],[D,M],[-D,M],[-D,B],[-L,B],
           [-L,-B],[-D,-B],[-D,-M],[D,-M],[D,-B],[L,-B]].map(function(p){
     return [x+fx*p[0]+rx*p[1], z+fz*p[0]+rz*p[1]];
@@ -3967,9 +4090,43 @@ function parkedColliderSpec(i){
   var g=parkedGroups[i];
   return (g&&g.userData.modelId)?colliderSpec(g.userData.modelId):CAR_COLLIDERS.clean;
 }
-function collisionAt(x,z,a,y){
+function collisionAt(x,z,a,y,contact){
+  var curY=(y==null?(carState.y||0):y);
+  if(unifiedCity){
+    var specU=playerColliderSpec(), boxesU=compoundBoxes(x,z,a,specU), jU;
+    var outlineU=compoundOutline(x,z,a,specU);
+    if(isInPgcMallFootprint(x,z)){
+      var mHit=mallCollision(x,z,a,curY);
+      if(mHit) return mHit;
+    }
+    var modeU=MODES[currentMode];
+    for(jU=0;jU<modeU.parked.length;jU++){
+      var pkU=modeU.parked[jU];
+      if(Math.abs((pkU.y||0)-curY)>1.7) continue;
+      if(compoundOverlap(boxesU,compoundBoxes(pkU.x,pkU.z,pkU.a,parkedColliderSpec(jU))))
+        return "mobil terparkir";
+    }
+    if(unifiedCity.getParkedBoxesNear){
+      var pBoxesU=unifiedCity.getParkedBoxesNear(x,z,curY);
+      for(jU=0;jU<pBoxesU.length;jU++){
+        if(compoundOverlap(boxesU,[pBoxesU[jU]])) return pBoxesU[jU].label;
+      }
+    }
+    if(curY<0.8){
+      var uBoxes=unifiedCity.getVehicleBoxesNear(x,z);
+      for(jU=0;jU<uBoxes.length;jU++){
+        if(compoundOverlap(boxesU,[uBoxes[jU]])){
+          if(contact) contact.vehicle=uBoxes[jU];
+          return uBoxes[jU].label;
+        }
+      }
+      var cHitU=unifiedCity.checkCorridorCollision(outlineU);
+      if(cHitU) return cHitU;
+    }
+    return null;
+  }
   if(currentMode==="mall")
-    return mallCollision(x,z,a,y==null?(carState.y||0):y);
+    return mallCollision(x,z,a,curY);
   var spec=playerColliderSpec(), boxes=compoundBoxes(x,z,a,spec), i;
   var outline=compoundOutline(x,z,a,spec);
   if(currentMode==="jalanraya"){
@@ -3989,7 +4146,7 @@ function collisionAt(x,z,a,y){
     for(rj=0;rj<npcCars.length;rj++){
       var rnpc=npcCars[rj];
       if(Math.abs(rnpc.x-x)<9&&
-         compoundOverlap(boxes,compoundBoxes(rnpc.x,rnpc.z,rnpc.a,CAR_COLLIDERS.clean)))
+         compoundOverlap(boxes,compoundBoxes(rnpc.x,rnpc.z,rnpc.a,npcColliderSpec(rj))))
         return "mobil lain di jalan raya";
     }
     return null;
@@ -4008,7 +4165,7 @@ function collisionAt(x,z,a,y){
   if(currentMode==="traffic"){
     for(j=0;j<npcCars.length;j++){
       var npc=npcCars[j];
-      if(compoundOverlap(boxes,compoundBoxes(npc.x,npc.z,npc.a,CAR_COLLIDERS.clean)))
+      if(compoundOverlap(boxes,compoundBoxes(npc.x,npc.z,npc.a,npcColliderSpec(j))))
         return "mobil lalu lintas (NPC)";
     }
   }
@@ -4104,6 +4261,16 @@ function nearestObstacleDistance(gear){
     if(currentMode==="mall"&&Math.abs((pk.y||0)-(carState.y||0))>1.7) continue;
     if(nearEnough(pk.x,pk.z))
       polygonDist(compoundOutline(pk.x,pk.z,pk.a,parkedColliderSpec(j)));
+  }
+  if(unifiedCity){
+    if(unifiedCity.getParkedBoxesNear){
+      var uPerm=unifiedCity.getParkedBoxesNear(carState.x,carState.z,carState.y||0);
+      for(j=0;j<uPerm.length;j++) polygonDist(rectOutline(uPerm[j]));
+    }
+    if((carState.y||0)<0.8 && unifiedCity.getVehicleBoxesNear){
+      var uVeh=unifiedCity.getVehicleBoxesNear(carState.x,carState.z);
+      for(j=0;j<uVeh.length;j++) polygonDist(rectOutline(uVeh[j]));
+    }
   }
   if(currentMode==="traffic"||currentMode==="jalanraya"){
     for(j=0;j<npcCars.length;j++){
@@ -4203,13 +4370,14 @@ function winConditions(){
     !collisionAt(carState.x,carState.z,carState.a);
 }
 function checkWin(dt){
-  if(state!=="play"){ winHoldT=0; return; }
+  if(state!=="play" || (MODES[currentMode]&&MODES[currentMode].isFreeRoam)){ winHoldT=0; return; }
   if(winConditions()){
     winHoldT+=(dt||0);
     if(winHoldT>=0.5){
       state="win"; stopParkingSensor();
       $("winText").textContent="Waktu lu: "+fmtTime(elapsed)+" · "+MODES[currentMode].title+" beres tanpa nabrak. ★★★";
       $("winOverlay").classList.remove("hidden");
+      if(menuBgm) menuBgm.setGameState("win");
       requestRender();
       objectiveEl.textContent="Mantap! Parkir rapi. Tekan Enter buat main lagi.";
       beep(660,0.16,"sine",0.16); setTimeout(function(){beep(880,0.16,"sine",0.16);},150);
@@ -4217,20 +4385,116 @@ function checkWin(dt){
     }
   }else winHoldT=0;
 }
-function fail(reason){
+function openFailOverlay(reason){
   state="fail"; carState.v=0; stopParkingSensor();
-  try{ crashSound(); }catch(e){} /* audio gagal tidak boleh menahan overlay */
-  $("failReason").textContent="Nabrak "+reason+" pas lagi jalan. Pelan-pelan aja, rem dulu sebelum belok tajam.";
+  var isFr=!!(MODES[currentMode]&&MODES[currentMode].isFreeRoam);
+  var bannerEl=document.querySelector("#failOverlay #bigBanner");
+  if(bannerEl) bannerEl.textContent=isFr?"MOBIL CRASH!":"MISSION FAILED";
+  var rBtn=$("retryBtn");
+  if(rBtn) rBtn.innerHTML=isFr?"\u21bb &nbsp;SPAWN LAGI":"\u21ba &nbsp;COBA LAGI";
+  var spdTxt=(crashCtrl&&crashCtrl.state.impactSpeedKmh)?(" ("+crashCtrl.state.impactSpeedKmh+" km/jam \u00b7 "+crashCtrl.state.impactRpm+" RPM)"):"";
+  $("failReason").textContent=isFr
+    ? ("Nabrak "+reason+spdTxt+". Klik SPAWN LAGI untuk lanjut dari lokasi ini!")
+    : ("Nabrak "+reason+spdTxt+" pas lagi jalan. Pelan-pelan aja, rem dulu sebelum belok tajam.");
   $("failOverlay").classList.remove("hidden");
+  if(menuBgm) menuBgm.setGameState("fail");
   requestRender();
-  objectiveEl.textContent="Mission failed — nabrak "+reason+".";
+  objectiveEl.textContent=(isFr?"Crash — ":"Mission failed — ")+"nabrak "+reason+".";
+}
+function fail(reason, safeBeforeHit, impactV, incoming){
+  var signedV=(impactV!=null?impactV:carState.v)||0;
+  var hitSpeed=Math.abs(signedV);
+  var hitRpm=engineState.rpm||ENGINE_IDLE_RPM;
+  var isFr=!!(MODES[currentMode]&&MODES[currentMode].isFreeRoam);
+  carState.v=0; stopParkingSensor();
+
+  if(crashCtrl && hitSpeed>0.15){
+    var cState=crashCtrl.triggerCrash({
+      carState:carState,
+      impactV:signedV,
+      safePose:safeBeforeHit||null,
+      rpm:hitRpm,
+      redline:activeCarPerf().redline,
+      steerRad:carState.steer,
+      reason:reason,
+      unifiedCity:unifiedCity,
+      recoverToPlay:isFr
+    });
+    if(streetAudio){
+      streetAudio.onCrashEvent({
+        hitLabel:reason,
+        incoming:incoming,
+        tier:cState.tier,
+        isGlancing:cState.isGlancing,
+        unifiedCity:unifiedCity
+      });
+    }else{
+      try{ crashSound(); }catch(e){}
+    }
+    state="crashing";
+    requestRender();
+    return;
+  }
+  if(streetAudio) streetAudio.playCrashSound({tier:"light",intensity:0.4});
+  else{ try{ crashSound(); }catch(e){} }
+  if(isFr) return; /* Free Roam sentuhan sangat pelan: tidak game over, langsung jalan */
+  openFailOverlay(reason);
+}
+function respawnFreeRoamInPlace(){
+  if(crashCtrl) crashCtrl.reset();
+  if(streetAudio) streetAudio.stopPlayerHorn();
+  var rx=carState.x, rz=carState.z, ry=carState.y||0, ra=carState.a;
+  var M=window.__DRP_MODULES__;
+  if(unifiedCity && M && !isInPgcMallFootprint(rx,rz)){
+    var prj=M.projectToLoop(rx,rz);
+    var hw=M.roadHalfWidthAtS?M.roadHalfWidthAtS(prj.s):10.2;
+    var inAlley=M.isInAlleySector?M.isInAlleySector(prj.s):false;
+    var targetPerp=inAlley?-2.35:Math.max(-hw+2.0,Math.min(-2.35,prj.perp));
+    var pt=M.loopPointAt(prj.s,targetPerp);
+    rx=pt.x; rz=pt.z; ry=0; ra=pt.yaw;
+  }else if(lastSafeRoadPose.valid){
+    rx=lastSafeRoadPose.x; rz=lastSafeRoadPose.z; ry=lastSafeRoadPose.y||0; ra=lastSafeRoadPose.a;
+  }
+  if(unifiedCity && unifiedCity.clearSpawnZone){
+    unifiedCity.clearSpawnZone(rx,rz,36);
+  }
+  /* Final safety fallback if a permanent parked car happens to sit at targetPerp */
+  if(collisionAt(rx,rz,ra,ry) && lastSafeRoadPose.valid){
+    rx=lastSafeRoadPose.x; rz=lastSafeRoadPose.z; ry=lastSafeRoadPose.y||0; ra=lastSafeRoadPose.a;
+    if(unifiedCity && unifiedCity.clearSpawnZone) unifiedCity.clearSpawnZone(rx,rz,36);
+  }
+  carState.x=rx; carState.z=rz; carState.y=ry; carState.a=ra;
+  carState.v=0; carState.steer=0; carState.gear="D"; carState.pitch=0;
+  prevCarPose.valid=false;
+  epbOn=false; updateEpbUI();
+  input={gas:false,brake:false,left:false,right:false};
+  keyPedals.gas=false; keyPedals.brake=false;
+  pedalPointers.gas.clear(); pedalPointers.brake.clear();
+  wheelDrag=null; wheelAngleDeg=0; roadAngleDeg=0;
+  resetEngineState(engineState); lastInstrumentKey="";
+  updateGearUI(); updateWheelUI();
+  $("failOverlay").classList.add("hidden");
+  $("winOverlay").classList.add("hidden");
+  $("pauseOverlay").classList.add("hidden");
+  state="play";
+  beep(740,0.14,"sine",0.14);
+  requestRender();
 }
 
 /* ---------- flow ---------- */
+function onRetryOrRestartClick(){
+  if(state==="fail" && MODES[currentMode] && MODES[currentMode].isFreeRoam){
+    audio(); ensureEngine();
+    respawnFreeRoamInPlace();
+    return;
+  }
+  startCountdown();
+}
 function startCountdown(){
   resetCar();
   $("levelOverlay").classList.add("hidden");
   levelReturnState=null;
+  var rBtn=$("resumeBtn"); if(rBtn) rBtn.classList.remove("hidden");
   $("menuOverlay").classList.add("hidden");
   $("failOverlay").classList.add("hidden");
   $("winOverlay").classList.add("hidden");
@@ -4238,7 +4502,9 @@ function startCountdown(){
   $("countOverlay").classList.remove("hidden");
   state="countdown"; countdownT=3.6; lastCount=4; stopParkingSensor();
   audio(); ensureEngine();
+  if(menuBgm){ menuBgm.unlockOnGesture(); menuBgm.setGameState("countdown"); }
   ensureModelsForRun(); /* parse model di sini, bukan saat boot/menu */
+  try{ renderer.compile(scene,camera); }catch(e){} /* shader warmup saat countdown: anti stutter di awal jalan */
   requestRender();
 }
 /* Panel pindah level (tombol LEVEL pojok kiri atas): game berhenti
@@ -4266,10 +4532,19 @@ function closeLevelPanel(){
 }
 function togglePause(force){
   if(state==="play" || force===true && state==="play"){
-    state="pause"; stopParkingSensor(); $("pauseOverlay").classList.remove("hidden");
+    state="pause"; stopParkingSensor();
+    var rBtn=$("resumeBtn"); if(rBtn) rBtn.classList.remove("hidden");
+    $("pauseOverlay").classList.remove("hidden");
+  }else if(state==="fail"){
+    /* Dari layar MISSION FAILED tekan ESC atau klik Ganti Mobil -> buka menu ganti level & mobil! */
+    $("failOverlay").classList.add("hidden");
+    var rBtn2=$("resumeBtn"); if(rBtn2) rBtn2.classList.add("hidden");
+    $("pauseOverlay").classList.remove("hidden");
   }else if(state==="pause"){
+    var rBtn3=$("resumeBtn"); if(rBtn3) rBtn3.classList.remove("hidden");
     state="play"; $("pauseOverlay").classList.add("hidden");
   }
+  if(menuBgm) menuBgm.setGameState(state);
   requestRender();
 }
 
@@ -4308,19 +4583,19 @@ var ENGINE_FWD=3.2, ENGINE_FWD_TAPER_V=7.0, ENGINE_FWD_TAPER=0.0716;
 var ENGINE_REV=1.3, ENGINE_REV_TAPER_V=2.2, ENGINE_REV_TAPER=0.25;
 var DRAG_BASE=0.33, DRAG_PER_SPEED=0.09, CREEP_SPEED=1;
 function dragDecel(v){ return DRAG_BASE+DRAG_PER_SPEED*Math.abs(v); }
-function engineForce(dir,speedAbs,throttle){
-  var base=dir>0?ENGINE_FWD:ENGINE_REV;
-  var over=Math.max(0,speedAbs-(dir>0?ENGINE_FWD_TAPER_V:ENGINE_REV_TAPER_V));
-  var taper=(dir>0?ENGINE_FWD_TAPER:ENGINE_REV_TAPER)*over*over;
-  /* bukaan gas menentukan gaya: gas setengah = gaya lebih kecil,
-     gas penuh = kurva torsi penuh (terminal ~12,0 unit/s) */
+function engineForce(dir,speedAbs,throttle,perf){
+  var p=perf||activeCarPerf();
+  var base=dir>0?p.fwd:(p.rev||ENGINE_REV);
+  var over=Math.max(0,speedAbs-(dir>0?p.taperV:ENGINE_REV_TAPER_V));
+  var taper=(dir>0?p.taper:ENGINE_REV_TAPER)*over*over;
   var t=(throttle==null?1:Math.max(0,Math.min(1,throttle)));
-  return Math.max(0,base-taper)*(0.30+0.70*t);
+  return Math.max(0,base-taper)*(0.32+0.68*t);
 }
-function longitudinalStep(v,gear,gas,brake,dt,throttle,torqueFactor){
+function longitudinalStep(v,gear,gas,brake,dt,throttle,torqueFactor,perf){
+  var p=perf||activeCarPerf();
   if(brake){
     if(Math.abs(v)<0.3) return 0;
-    var bdec=(BRAKE_FORCE+dragDecel(v))*dt;
+    var bdec=((p.brake||BRAKE_FORCE)+dragDecel(v))*dt;
     return Math.abs(v)<=bdec?0:v-Math.sign(v)*bdec;
   }
   if(gear==="P"){
@@ -4332,7 +4607,7 @@ function longitudinalStep(v,gear,gas,brake,dt,throttle,torqueFactor){
     var ndrag=dragDecel(v)*dt;
     return Math.abs(v)<=ndrag?0:v-Math.sign(v)*ndrag;
   }
-  var force=gas?engineForce(dir,Math.abs(v),throttle)*
+  var force=gas?engineForce(dir,Math.abs(v),throttle,p)*
                   (torqueFactor==null?1:torqueFactor)
                :(Math.abs(v)<CREEP_SPEED?CREEP_FORCE:0); /* creep D/R */
   var accel=dir*force-Math.sign(v)*dragDecel(v);
@@ -4345,18 +4620,23 @@ function snapPrevCarPose(){
   prevCarPose.valid=true;
 }
 function stepIndonesianRoute(dt){
-  if(!idRoutes[currentMode] || !idRoutes[currentMode].step) return;
   var _cFx=camLook.x-camPos.x, _cFz=camLook.z-camPos.z;
   var _cLen=Math.hypot(_cFx,_cFz);
   if(_cLen<0.01){ _cFx=-Math.sin(carState.a); _cFz=-Math.cos(carState.a); }
   else { _cFx/=_cLen; _cFz/=_cLen; }
-  idRoutes[currentMode].step(dt,carState,{
+  var camInf={
     x:camera.position.x,
     z:camera.position.z,
     fx:_cFx,
     fz:_cFz,
     keepRearForMirrors:(camMode===3)
-  },qualityTier);
+  };
+  if(unifiedCity && unifiedCity.step){
+    unifiedCity.step(dt,carState,camInf,qualityTier,currentMode,roadStep,performance.now()/1000);
+    return;
+  }
+  if(!idRoutes[currentMode] || !idRoutes[currentMode].step) return;
+  idRoutes[currentMode].step(dt,carState,camInf,qualityTier);
 }
 function step(dt){
   snapPrevCarPose();
@@ -4378,7 +4658,24 @@ function step(dt){
     if(countdownT<=0){ state="play"; $("countOverlay").classList.add("hidden"); updateObjective(); }
     return;
   }
+  if(state==="crashing"){
+    stepEngineModel(engineState,"N",false,true,0,dt,true);
+    var crashRes=crashCtrl?crashCtrl.step(dt,carState,function(cx,cz,ca){
+      return collisionAt(cx,cz,ca,carState.y||0);
+    }):"open_fail";
+    if(crashRes==="resume_play"){
+      /* Free Roam: TIDAK game over! Langsung lanjut bisa nyetir dari posisi setelah terpental! */
+      state="play";
+      carState.v=0;
+      prevCarPose.valid=false;
+      requestRender();
+    }else if(crashRes==="open_fail"){
+      openFailOverlay(crashCtrl.state.reason||"kendaraan");
+    }
+    return;
+  }
   if(state!=="play") return;
+  if(crashCtrl) crashCtrl.step(dt,carState,null); /* lanjutkan partikel sisa & hazard usai crash Free Roam */
   elapsed+=dt;
   stepNpcTrafficInGame(dt); /* NPC dulu, collision pemain pakai pose terbarunya */
 
@@ -4430,18 +4727,49 @@ function step(dt){
   var disp=Math.abs(vEff)*dt+Math.abs(a-carState.a)*2.4;
   var sub=Math.max(1,Math.min(24,Math.ceil(disp/0.02)));
   var sx=carState.x, sz=carState.z, sa=carState.a, hit=null, hx=nx, hz=nz, ha=a;
+  var contact={};
+  var lastFreePose={x:sx,z:sz,a:sa};
   for(var si=1;si<=sub;si++){
     var t=si/sub;
     hx=sx+(nx-sx)*t; hz=sz+(nz-sz)*t; ha=sa+(a-sa)*t;
-    hit=collisionAt(hx,hz,ha,currentMode==="mall"
-      ?mallGroundHeight(hx,hz,carState.y||0):0);
+    var testY=(currentMode==="mall"||(unifiedCity&&isInPgcMallFootprint(hx,hz)))
+      ?mallGroundHeight(hx,hz,carState.y||0):0;
+    hit=collisionAt(hx,hz,ha,testY,contact);
     if(hit) break;
+    lastFreePose.x=hx; lastFreePose.z=hz; lastFreePose.a=ha;
   }
   if(hit){
-    if(Math.abs(v)>0.1){ carState.x=hx; carState.z=hz; carState.a=ha; fail(hit); return; }
-    carState.v=0; /* essentially stationary contact: just stop */
+    var other=contact.vehicle;
+    var impactV=other ? (Math.sign(v)||1)*Math.hypot(v*Math.sin(ha)-other.speed*Math.sin(other.a),v*Math.cos(ha)-other.speed*Math.cos(other.a)) : v;
+    var incoming=!!other && other.speed>1 && other.speed>Math.abs(v);
+    var isFr=!!(MODES[currentMode]&&MODES[currentMode].isFreeRoam);
+    if(isFr){
+      /* Free Roam: nabrak trotoar, pembatas, tiang, maupun mobil lain punya animasi crash sesuai speed (ringan/sedang/keras),
+         lalu TIDAK game over — mobil langsung bisa jalan lagi dari posisi setelah terpental! */
+      if(Math.abs(impactV)>0.95){
+        carState.x=hx; carState.z=hz; carState.a=ha;
+        fail(hit, lastFreePose, impactV, incoming);
+        return;
+      }else{
+        carState.x=lastFreePose.x; carState.z=lastFreePose.z; carState.a=lastFreePose.a;
+        carState.v=0;
+      }
+    }else if(Math.abs(impactV)>0.1){
+      carState.x=hx; carState.z=hz; carState.a=ha;
+      fail(hit, lastFreePose, impactV, incoming);
+      return;
+    }else{
+      carState.v=0;
+    }
   }else{
     carState.x=nx; carState.z=nz; carState.a=a;
+    safePoseAcc+=dt;
+    if(safePoseAcc>=0.35){
+      safePoseAcc=0;
+      lastSafeRoadPose.x=nx; lastSafeRoadPose.z=nz;
+      lastSafeRoadPose.a=a; lastSafeRoadPose.y=carState.y||0;
+      lastSafeRoadPose.valid=true;
+    }
   }
 
   /* Self-centering asli sesudah fisika: stir tidak disentuh/ditekan dan
@@ -4450,7 +4778,7 @@ function step(dt){
   if(!steerHeld)
     wheelAngleDeg=selfCenterStep(wheelAngleDeg,dt,v,steerHeld);
 
-  if(currentMode==="mall"){
+  if(currentMode==="mall"||(unifiedCity&&isInPgcMallFootprint(carState.x,carState.z))){
     var targetY=mallGroundHeight(carState.x,carState.z,carState.y||0);
     var dy=targetY-(carState.y||0);
     carState.y=Math.abs(dy)<0.02?targetY:(carState.y||0)+dy*Math.min(1,dt*10);
@@ -4458,21 +4786,39 @@ function step(dt){
        carState.x<8.5&&carState.z>-6&&carState.z<18){
       checkpoint=true; beep(760,0.14,"sine",0.13); updateObjective();
     }
-  }else carState.y=0;
-  if(currentMode==="stage" && !checkpoint && carState.x>8.5 && carState.z>3.8){
-    checkpoint=true; beep(760,0.14,"sine",0.13); updateObjective();
+  }else{
+    carState.y=(carState.y||0)*Math.max(0,1-dt*12);
+    if(Math.abs(carState.y)<0.01) carState.y=0;
   }
-  if(currentMode==="jalanraya"&&roadStep<ROAD.steps.length){
-    var rstep=ROAD.steps[roadStep];
-    if(carState.x>=rstep.x&&Math.abs(roadLat(carState.x,carState.z)-rstep.lane)<1.55&&
-       carState.v>1){
-      roadHoldT+=dt;
-      if(roadHoldT>=0.35){
+  if(currentMode==="stage" && !checkpoint){
+    var stgPassed=unifiedCity
+      ? (Math.hypot(carState.x-unifiedCity.stageIsland.x,carState.z-unifiedCity.stageIsland.z)<9.8)
+      : (carState.x>8.5 && carState.z>3.8);
+    if(stgPassed){ checkpoint=true; beep(760,0.14,"sine",0.13); updateObjective(); }
+  }
+  if(currentMode==="jalanraya"){
+    var uSteps=MODES.jalanraya.hwySteps;
+    if(unifiedCity && uSteps && roadStep<uSteps.length){
+      var M3=window.__DRP_MODULES__;
+      var prj=M3.projectToLoop(carState.x,carState.z);
+      var ust=uSteps[roadStep];
+      if(Math.abs(M3.loopDeltaS(prj.s,ust.s))<12 && Math.abs(prj.perp-ust.perp)<2.1 && carState.v>0.8){
         roadStep++; roadHoldT=0;
-        if(roadStep>=ROAD.steps.length) checkpoint=true;
+        if(roadStep>=uSteps.length) checkpoint=true;
         beep(760,0.14,"sine",0.13); updateObjective();
       }
-    }else roadHoldT=0;
+    }else if(!unifiedCity && roadStep<ROAD.steps.length){
+      var rstep=ROAD.steps[roadStep];
+      if(carState.x>=rstep.x&&Math.abs(roadLat(carState.x,carState.z)-rstep.lane)<1.55&&
+         carState.v>1){
+        roadHoldT+=dt;
+        if(roadHoldT>=0.35){
+          roadStep++; roadHoldT=0;
+          if(roadStep>=ROAD.steps.length) checkpoint=true;
+          beep(760,0.14,"sine",0.13); updateObjective();
+        }
+      }else roadHoldT=0;
+    }
   }
   var assess=assessTarget();
   targetMat.color.setHex(assess.ok?0x2fe05c:(assess.near?0xffb03a:0xf2f4f6));
@@ -4534,11 +4880,23 @@ function syncVisuals(t,snap,frameDt,interpAlpha){
     gt.veilMat.opacity=active?0.16+0.09*Math.sin(t*5):(done?0.04:0.08);
     gt.barMat.emissiveIntensity=active?1.1+0.5*Math.sin(t*5):(done?0.25:0.55);
   });
-  carState.pitch=(currentMode==="mall")
-    ?mallPitchAt(vx,vz,va,carY):0;
-  car.position.set(vx,carY,vz);
+  carState.pitch=((currentMode==="mall"||(unifiedCity&&isInPgcMallFootprint(vx,vz)))
+    ?mallPitchAt(vx,vz,va,carY):0) + (crashCtrl?crashCtrl.state.joltPitch:0);
+  var joltY=crashCtrl?crashCtrl.state.joltY:0;
+  var joltRoll=crashCtrl?crashCtrl.state.joltRoll:0;
+  car.position.set(vx,carY+joltY,vz);
   car.rotation.order="YXZ";
-  car.rotation.set(carState.pitch,va,0);
+  car.rotation.set(carState.pitch,va,joltRoll);
+
+  /* Live Dynamic District/Road Name in Top-Left HUD (#stageLabel) — Point 5! */
+  if(unifiedCity && unifiedCity.getDistrictNameAt && (state==="play"||state==="countdown"||state==="crashing")){
+    var liveLoc=unifiedCity.getDistrictNameAt(vx,vz,carY);
+    if(liveLoc && liveLoc!==lastDistrictLabel){
+      lastDistrictLabel=liveLoc;
+      var slEl=$("stageLabel");
+      if(slEl) slEl.textContent=liveLoc;
+    }
+  }
   /* roda visual mengikuti sudut ban langsung dengan Ackermann
      (ban dalam lebih tajam), rolling mengikuti kecepatan maju/mundur.
      Berlaku mobil cadangan + GLB kelima mobil pemain. */
@@ -4557,12 +4915,13 @@ function syncVisuals(t,snap,frameDt,interpAlpha){
   }
   tailMat.emissiveIntensity=input.brake?1.6:0.35;
   if(extCarLights){
+    var crashHazard=!!(crashCtrl&&(crashCtrl.state.active||crashCtrl.state.hazardRemain>0)&&(Math.floor(t*7)%2===0));
     var sigLit=!!(turnSignal&&turnSignal.lit);
     extCarLights.update({
-      braking:input.brake||epbOn,
+      braking:input.brake||epbOn||!!(crashCtrl&&crashCtrl.state.active),
       reversing:carState.gear==="R",
-      sigLeft:sigLit&&turnSignal.side===-1,
-      sigRight:sigLit&&turnSignal.side===1
+      sigLeft:crashHazard||(sigLit&&turnSignal.side===-1),
+      sigRight:crashHazard||(sigLit&&turnSignal.side===1)
     });
   }
   updateEngineAudio();   /* gas = RPM naik, lepas/rem/pause/menu = turun/mati */
@@ -4570,7 +4929,12 @@ function syncVisuals(t,snap,frameDt,interpAlpha){
   updateWheelUI();
   /* guide arrow */
   var gx,gz,gy=TARGET.y||0;
-  if(currentMode==="jalanraya"&&roadStep<ROAD.steps.length){
+  var curM=MODES[currentMode]||{};
+  if(currentMode==="jalanraya" && unifiedCity && curM.hwySteps && roadStep<curM.hwySteps.length){
+    var gp=window.__DRP_MODULES__.loopPointAt(curM.hwySteps[roadStep].s, curM.hwySteps[roadStep].perp);
+    gx=gp.x; gz=gp.z; gy=0;
+  }
+  else if(currentMode==="jalanraya" && !unifiedCity && roadStep<ROAD.steps.length){
     gx=ROAD.steps[roadStep].x+16;
     gz=roadCenterZ(gx)+ROAD.steps[roadStep].lane; gy=0;
   }
@@ -4579,11 +4943,14 @@ function syncVisuals(t,snap,frameDt,interpAlpha){
     if(carState.x<8.5){ gx=11.75; gz=-12; gy=3.4; }
     else { gx=20; gz=-3.75; gy=6.8; }
   }
+  else if(currentMode==="stage" && !checkpoint && unifiedCity){
+    gx=unifiedCity.stageIsland.x; gz=unifiedCity.stageIsland.z; gy=0;
+  }
   else if(checkpoint||currentMode!=="stage"){ gx=TARGET.x; gz=TARGET.z; }
   else { gx=11.5; gz=7.2; gy=0; }
   arrow.position.set(gx,gy+3.1+Math.sin(t*3.2)*0.35,gz);
   arrow.rotation.y=t*1.6;
-  arrow.visible=(state==="play"||state==="countdown");
+  arrow.visible=(state==="play"||state==="countdown") && !curM.isFreeRoam;
   /* HUD + cluster POV dari nilai yang sama persis */
   timerEl.textContent=fmtTime(elapsed);
   var speedKmh=Math.abs(carState.v)*3.6;
@@ -4591,19 +4958,33 @@ function syncVisuals(t,snap,frameDt,interpAlpha){
   updateInstrumentHud(speedKmh,engineState.rpm,gearLabel,engineState.throttle);
   updateClusterTexture(speedKmh,engineState.rpm,gearLabel,false);
 
-  /* cockpit follows the interpolated visual car pose */
-  cockpit.position.set(vx,carY,vz);
+  /* Live Top-Left Tactical Minimap Update */
+  if(minimapCtrl){
+    var curModeCfg=MODES[currentMode]||{};
+    minimapCtrl.update({
+      carState:{x:vx,z:vz,a:va,y:carY},
+      unifiedCity:unifiedCity,
+      target:TARGET,
+      showTarget:!curModeCfg.isFreeRoam,
+      visible:(state==="play"||state==="countdown"||state==="crashing"||state==="fail"),
+      tSec:t
+    });
+  }
+
+  /* cockpit follows the interpolated visual car pose + crash suspension jolt */
+  cockpit.position.set(vx,carY+joltY,vz);
   cockpit.rotation.order="YXZ";
-  cockpit.rotation.set(carState.pitch||0,va,0);
+  cockpit.rotation.set(carState.pitch||0,va,joltRoll);
   cockpit.visible=(camMode===3);
   car.visible=true;
   updateSignalUI();
   if(cockpitWheelSpin) cockpitWheelSpin.rotation.z=-wheelAngleDeg*Math.PI/180;
-  /* jarum dial: sapuan 270 derajat, 0 di kiri bawah, maks di kanan bawah */
+  /* jarum dial: sapuan 270 derajat, skala mengikuti maxRpm & maxSpeedKmh mobil terpilih */
+  var pPerf=activeCarPerf();
   if(cockpitRpmNeedle)
-    cockpitRpmNeedle.rotation.z=(135-270*Math.min(1,engineState.rpm/ENGINE_MAX_RPM))*Math.PI/180;
+    cockpitRpmNeedle.rotation.z=(135-270*Math.min(1,engineState.rpm/pPerf.maxRpm))*Math.PI/180;
   if(cockpitNeedle)
-    cockpitNeedle.rotation.z=(135-270*Math.min(1,speedKmh/60))*Math.PI/180;
+    cockpitNeedle.rotation.z=(135-270*Math.min(1,speedKmh/pPerf.maxSpeedKmh))*Math.PI/180;
 
   /* camera (vektor dipakai ulang, tanpa alokasi per frame) */
   var desired=_camDesired, look=_camLook;
@@ -4630,10 +5011,15 @@ function syncVisuals(t,snap,frameDt,interpAlpha){
       carY+currentPov.lookY+Math.tan((carState.pitch||0)+headDyn.headPitch)*6,
       vz+rz3*(eye[0]*0.35)+lfz*9);
     camPos.copy(desired); camLook.copy(look);
+    if(crashCtrl && crashCtrl.state.shakeMag>0.005){
+      var smPov=crashCtrl.state.shakeMag*0.35;
+      camPos.x+=Math.sin(t*53)*smPov; camPos.y+=Math.cos(t*47)*smPov*0.7;
+    }
     camera.position.copy(camPos); camera.lookAt(camLook);
     return;
   }
-  var isMallCam=(currentMode==="mall"), isRoadCam=(currentMode==="jalanraya"||isIdRoute(currentMode));
+  var inMallNow=(currentMode==="mall"||(unifiedCity&&isInPgcMallFootprint(vx,vz)));
+  var isMallCam=inMallNow, isRoadCam=(!!unifiedCity||currentMode==="jalanraya"||isIdRoute(currentMode));
   if(camMode===0){ /* tilted top-down like screenshot, slight follow */
     var f0=isRoadCam?1:(isMallCam?0.65:0.22);
     desired.set(vx*f0,(isMallCam?40:31)*zoomOut+carY,
@@ -4659,7 +5045,13 @@ function syncVisuals(t,snap,frameDt,interpAlpha){
     camPos.lerp(desired,1-Math.exp(-ratePos*dtCam));
     camLook.lerp(look,1-Math.exp(-rateLook*dtCam));
   }
-  camera.position.copy(camPos); camera.lookAt(camLook);
+  camera.position.copy(camPos);
+  if(crashCtrl && crashCtrl.state.shakeMag>0.005){
+    var smExt=crashCtrl.state.shakeMag;
+    camera.position.x+=Math.sin(t*49)*smExt;
+    camera.position.y+=Math.cos(t*43)*smExt*0.65;
+  }
+  camera.lookAt(camLook);
 }
 
 renderer.info.autoReset=false;
@@ -4676,9 +5068,11 @@ var QUALITY=[
   {pr:0.85,shadow:512,mirror:0.55,skip:2}
 ];
 function applyQualityTier(tier){
-  qualityTier=Math.max(0,Math.min(2,tier));
+  var next=Math.max(0,Math.min(2,tier));
+  if(next===qualityTier) return;
+  qualityTier=next;
   var q=QUALITY[qualityTier];
-  if(isIdRoute(currentMode)) scene.fog.far=[245,210,180][qualityTier];
+  if(isIdRoute(currentMode)||currentMode==="jalanraya") scene.fog.far=[390,320,260][qualityTier];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,q.pr));
   renderer.setSize(window.innerWidth,window.innerHeight);
   renderer.shadowMap.enabled=qualityTier<2;
@@ -4702,12 +5096,19 @@ function applyQualityTier(tier){
   renderer.shadowMap.needsUpdate=true;
   requestRender();
 }
+var lowFpsHold=0, highFpsHold=0;
 function stepQuality(dt){
-  qualityTimer+=dt;
-  if(qualityTimer<1.5) return;
-  qualityTimer=0;
-  if(fpsEMA<42&&qualityTier<2) applyQualityTier(qualityTier+1);
-  else if(fpsEMA>57&&qualityTier>0) applyQualityTier(qualityTier-1);
+  /* Hysteresis tenang: cegah tier thrashing (stutter naik-turun berulang) */
+  if(fpsEMA<34 && qualityTier<2){
+    lowFpsHold+=dt; highFpsHold=0;
+    if(lowFpsHold>=3.0){ lowFpsHold=0; applyQualityTier(qualityTier+1); }
+  }else if(fpsEMA>56 && qualityTier>0){
+    highFpsHold+=dt; lowFpsHold=0;
+    if(highFpsHold>=5.0){ highFpsHold=0; applyQualityTier(qualityTier-1); }
+  }else{
+    lowFpsHold=Math.max(0,lowFpsHold-dt*0.5);
+    highFpsHold=Math.max(0,highFpsHold-dt*0.5);
+  }
 }
 function frame(now){
   requestAnimationFrame(frame);
@@ -4719,7 +5120,7 @@ function frame(now){
       fpsEMA=1000/frameMsEMA;
     }
     var dt=Math.min(0.1,Math.max(0,rawDt)); lastT=now;
-    var active=(state==="play"||state==="countdown");
+    var active=(state==="play"||state==="countdown"||state==="crashing");
     if(!active){
       /* menu/pause/fail/win: scene diam. Jangan render berulang dan jangan
          render spion; cukup satu render setelah ada perubahan (dirty). */
@@ -4742,14 +5143,30 @@ function frame(now){
     var h=1/120, guard=0;
     while(acc>=h && guard<24){ step(h); acc-=h; guard++; }
     if(guard>=24) acc=0;
-    /* Update Indonesian IDM traffic + LOD exactly ONCE per visual frame (not 2..24x inside 120Hz physics loop!) */
+    /* Update Indonesian IDM traffic + LOD + street horn/voice AI ONCE per visual frame */
     stepIndonesianRoute(dt);
+    if(state==="play" && streetAudio){
+      var inAlleyNow=false;
+      if(unifiedCity && window.__DRP_MODULES__ && window.__DRP_MODULES__.isInAlleySector){
+        var pLoop=window.__DRP_MODULES__.projectToLoop(carState.x,carState.z);
+        inAlleyNow=window.__DRP_MODULES__.isInAlleySector(pLoop.s);
+      }
+      streetAudio.step(dt,{
+        carState:carState,
+        wheelAngleDeg:wheelAngleDeg,
+        turnSignalSide:turnSignal.side,
+        brakePressed:input.brake,
+        gasPressed:input.gas,
+        unifiedCity:unifiedCity,
+        inAlley:inAlleyNow
+      });
+    }
     syncVisuals(now/1000,false,dt,acc/h);
-    /* satu shadow pass per frame saat main (dipakai spion + utama) */
-    renderer.shadowMap.needsUpdate=true;
+    /* Update shadow map tiap 2 frame (hemat 50% biaya shadow pass tanpa bedanya terlihat) */
     frameCount++;
+    if(frameCount%2===0) renderer.shadowMap.needsUpdate=true;
     if(camMode===3)
-      renderNextMirror(); /* jadwal spion adaptif cerdas: 60fps di Tier 0, prioritas sisi aktif di Tier 1-2 */
+      renderNextMirror();
     var r1=performance.now();
     if(postProcess) postProcess.render(); else renderer.render(scene,camera);
     lastRenderMs=performance.now()-r1;
@@ -4827,6 +5244,7 @@ window.addEventListener("keydown",function(e){
   if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space"].indexOf(e.code)>=0) e.preventDefault();
   if(e.repeat) { /* still allow held state below */ }
   audio();
+  if(menuBgm) menuBgm.unlockOnGesture();
 
   if(e.code===settings.steerLeft) input.left=true;
   if(e.code===settings.steerRight) input.right=true;
@@ -4836,12 +5254,27 @@ window.addEventListener("keydown",function(e){
   if(e.code==="Escape"){
     if(!$("levelOverlay").classList.contains("hidden")) closeLevelPanel();
     else if(!$("keymapOverlay").classList.contains("hidden")) closeKeymap();
+    else if(state==="fail"){
+      if(!$("pauseOverlay").classList.contains("hidden")){
+        $("pauseOverlay").classList.add("hidden");
+        $("failOverlay").classList.remove("hidden");
+        requestRender();
+      }else{
+        togglePause();
+      }
+    }
     else if(state==="play"||state==="pause") togglePause();
+    return;
+  }
+  if(e.code==="KeyM" && !e.repeat && !isSteerCode(e.code) && menuBgm){
+    var onM=menuBgm.toggle();
+    syncBgmButtons(onM);
     return;
   }
   if(e.code==="Enter"){
     if(state==="menu") menuEnter();
-    else if(state==="fail"||state==="win") startCountdown();
+    else if(state==="fail") onRetryOrRestartClick();
+    else if(state==="win") startCountdown();
     return;
   }
   /* kamera tetap bisa diganti setelah nabrak (fail) / menang (win),
@@ -4858,8 +5291,13 @@ window.addEventListener("keydown",function(e){
     return;
   }
   if(state!=="play" && state!=="countdown") return;
-  if(e.code==="KeyH" && !e.repeat && !isSteerCode(e.code)) hornSound();
-  if(e.code==="Space" && !e.repeat){ toggleEpb(); return; }
+  if((e.code==="Space"||e.code==="KeyH") && !e.repeat && !isSteerCode(e.code)){
+    var hBtn=$("hornBtn"); if(hBtn) hBtn.classList.add("honking");
+    if(streetAudio) streetAudio.startPlayerHorn(unifiedCity,carState);
+    else hornSound();
+    if(e.code==="Space") return;
+  }
+  if(e.code==="KeyB" && !e.repeat && !isSteerCode(e.code)){ toggleEpb(); return; }
   /* sein: Z kiri, X kanan (tombol yang di-remap buat steer menang) */
   if(!e.repeat && !isSteerCode(e.code)){
     if(e.code==="KeyZ") toggleTurnSignal(-1);
@@ -4885,12 +5323,18 @@ window.addEventListener("keyup",function(e){
   if(e.code===settings.steerRight) input.right=false;
   if(e.code==="KeyW"||e.code==="ArrowUp"){ keyPedals.gas=false; refreshPedalInput(); }
   if(e.code==="KeyS"||e.code==="ArrowDown"){ keyPedals.brake=false; refreshPedalInput(); }
+  if(e.code==="Space"||e.code==="KeyH"){
+    var hBtn2=$("hornBtn"); if(hBtn2) hBtn2.classList.remove("honking");
+    if(streetAudio) streetAudio.stopPlayerHorn();
+  }
 });
 window.addEventListener("blur",function(){
   input.left=false; input.right=false;
   keyPedals.gas=false; keyPedals.brake=false;
   pedalPointers.gas.clear(); pedalPointers.brake.clear();
   refreshPedalInput();
+  var hBtn3=$("hornBtn"); if(hBtn3) hBtn3.classList.remove("honking");
+  if(streetAudio) streetAudio.stopPlayerHorn();
 });
 
 /* ---------- input: pedals / gear lever / wheel / buttons ---------- */
@@ -5003,10 +5447,28 @@ $("menuBackBtn").addEventListener("click",function(){
   audio(); beep(440,0.07,"sine",0.08); showMenuStep(1);
 });
 $("startBtn").addEventListener("click",startCountdown);
-$("retryBtn").addEventListener("click",startCountdown);
+$("retryBtn").addEventListener("click",onRetryOrRestartClick);
 $("againBtn").addEventListener("click",startCountdown);
 $("restartBtn1").addEventListener("click",startCountdown);
 $("resumeBtn").addEventListener("click",function(){ togglePause(); });
+if($("failLevelBtn")){
+  $("failLevelBtn").addEventListener("click",function(){
+    audio();
+    openLevelPanel();
+  });
+}
+if($("failCarBtn")){
+  $("failCarBtn").addEventListener("click",function(){
+    audio();
+    togglePause();
+  });
+}
+window.addEventListener("pointerdown",function(){
+  if(state==="menu" && menuBgm){
+    audio();
+    menuBgm.unlockOnGesture();
+  }
+},{once:true});
 
 /* ---------- key mapping panel ---------- */
 var wasPlayingBeforeKeymap=false;
@@ -5070,6 +5532,7 @@ idleYield().then(function(){
 /* small read-only hooks so the creep/camera logic can be verified in-console */
 window.DrParkingPC={
   longitudinalStep:longitudinalStep, engineForce:engineForce,
+  carPerf:CAR_PERF, activeCarPerf:activeCarPerf,
   engine:{create:createEngineState,step:stepEngineModel,reset:resetEngineState,
     coupledRpm:coupledRpm,idleRpm:ENGINE_IDLE_RPM,redlineRpm:ENGINE_REDLINE_RPM,
     maxRpm:ENGINE_MAX_RPM,shiftUp:AUTO_SHIFT_UP.slice(),shiftDown:AUTO_SHIFT_DOWN.slice(),
@@ -5216,10 +5679,19 @@ window.DrParkingPC={
     steerDeg:carState.steer*180/Math.PI}; }
 };
 /* ---------- wire Indonesian modules + Three.js visual upgrade ---------- */
+function syncBgmButtons(isOn){
+  var b1=$("bgmBtn"), b2=$("menuBgmBtn");
+  if(b1){ b1.textContent=isOn?"BGM: ON":"BGM: OFF"; b1.setAttribute("aria-pressed",isOn?"true":"false"); }
+  if(b2){ b2.textContent=isOn?"Musik: ON":"Musik: OFF"; b2.setAttribute("aria-pressed",isOn?"true":"false"); }
+}
 function initEnhancements(){
   var M=window.__DRP_MODULES__;
   if(!M) return;
-  if(M.INDONESIA_ROUTE_MODES){
+  if(M.UNIFIED_CITY_MODES){
+    Object.keys(M.UNIFIED_CITY_MODES).forEach(function(k){
+      MODES[k]=M.UNIFIED_CITY_MODES[k];
+    });
+  }else if(M.INDONESIA_ROUTE_MODES){
     Object.keys(M.INDONESIA_ROUTE_MODES).forEach(function(k){
       MODES[k]=M.INDONESIA_ROUTE_MODES[k];
     });
@@ -5323,6 +5795,53 @@ function initEnhancements(){
       e.preventDefault(); audio();
       if(state==="play"||state==="countdown") toggleEpb();
     });
+  }
+  if(M.createCrashPhysicsController){
+    crashCtrl=M.createCrashPhysicsController(scene);
+  }
+  if(M.createStreetAudioManager){
+    streetAudio=M.createStreetAudioManager({
+      getAudioContext:audio,
+      onSpeechSubtitle:showVoiceToast
+    });
+  }
+  if(M.createMinimapController){
+    minimapCtrl=M.createMinimapController({
+      sampleLoop:M.sampleLoop,
+      loopLength:M.LOOP_LEN,
+      isInAlleySector:M.isInAlleySector
+    });
+  }
+  if(M.createMenuBgmController){
+    menuBgm=M.createMenuBgmController({ getAudioContext:audio });
+    menuBgm.setGameState(state);
+    syncBgmButtons(menuBgm.isEnabled());
+    ["bgmBtn","menuBgmBtn"].forEach(function(id){
+      var b=$(id);
+      if(b) b.addEventListener("click",function(){
+        audio();
+        var isOn=menuBgm.toggle();
+        syncBgmButtons(isOn);
+      });
+    });
+  }
+  var hornBtn=$("hornBtn");
+  if(hornBtn){
+    var stopHornBtn=function(){
+      hornBtn.classList.remove("honking");
+      if(streetAudio) streetAudio.stopPlayerHorn();
+    };
+    hornBtn.addEventListener("pointerdown",function(e){
+      e.preventDefault(); audio();
+      if(state!=="play"&&state!=="countdown") return;
+      hornBtn.classList.add("honking");
+      if(streetAudio) streetAudio.startPlayerHorn(unifiedCity,carState);
+      else hornSound();
+      try{ hornBtn.setPointerCapture(e.pointerId); }catch(err){}
+    });
+    hornBtn.addEventListener("pointerup",stopHornBtn);
+    hornBtn.addEventListener("pointercancel",stopHornBtn);
+    hornBtn.addEventListener("contextmenu",function(e){ e.preventDefault(); });
   }
   updateEpbUI();
 }

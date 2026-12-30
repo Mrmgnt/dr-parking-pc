@@ -115,11 +115,13 @@ export function buildUrbanSidewalkAndForecourts({
       const swGeo = buildCurvedRibbonGeometry(s0, s1, subSegs, centerZFn, side * (curbLat + 2.0), 3.4, 3.4, 0.14, 1);
       const swMesh = new THREE.Mesh(swGeo, swMat);
       swMesh.receiveShadow = true;
+      swMesh.layers.enable(3);
       parent.add(swMesh);
 
       const apGeo = buildCurvedRibbonGeometry(s0, s1, subSegs, centerZFn, side * (curbLat + 11.0), 15.0, 7.5, 0.04, 2);
       const apMesh = new THREE.Mesh(apGeo, apronMat);
       apMesh.receiveShadow = true;
+      apMesh.layers.enable(3);
       parent.add(apMesh);
     }
   }
@@ -152,7 +154,7 @@ export function buildUrbanSidewalkAndForecourts({
 
   const grateMat = new THREE.MeshStandardMaterial({ color: 0x1e2126, roughness: 0.65, metalness: 0.6 });
   const grates = buildInstancedMeshes(new THREE.PlaneGeometry(0.95, 0.52), grateMat, grateTransforms);
-  if (grates) parent.add(grates);
+  if (grates) { grates.layers.enable(3); parent.add(grates); }
 
   // Crisp painted white directional arrow texture
   const ac = document.createElement('canvas'); ac.width = 128; ac.height = 64;
@@ -167,7 +169,7 @@ export function buildUrbanSidewalkAndForecourts({
     arrowTransforms,
     { receiveShadow: false }
   );
-  if (arrows) parent.add(arrows);
+  if (arrows) { arrows.layers.enable(3); parent.add(arrows); }
 }
 
 /**

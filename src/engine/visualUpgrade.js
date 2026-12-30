@@ -623,7 +623,7 @@ export function registerDynamicEmissive(mat, baseIntensity = 1.0) {
 }
 
 export function applyVisualUpgrades(ctx) {
-  const { renderer, scene, sun, asphaltMat, groundMat, stoneMat, grassStrips, islandParts, islandTree } = ctx;
+  const { renderer, scene, sun, asphaltMat, groundMat, stoneMat, grassStrips, islandParts, islandTree, car } = ctx;
   const pbr = createIndonesianPBRTextures();
 
   // Upgrade to smooth PCFSoftShadowMap (Point 9: PCF Shadow Mapping!)
@@ -731,6 +731,7 @@ export function applyVisualUpgrades(ctx) {
     pbr,
     sky,
     rimLight,
+    carRef: ctx.car || null,
     applyTimePresetToScene,
     getSunOffset() {
       return sunOffset;

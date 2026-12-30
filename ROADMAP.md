@@ -150,3 +150,58 @@ Uji kedua pusat target: tanpa tabrakan dan lolos pemeriksaan posisi parkir. Spio
   - Stress-test 3.000 step simulasi IDM (termasuk *respawn* koridor & zona ngetem): **0 pelanggaran lawan arah**.
   - Audit presisi solver `solveTwoBoneIK` (`-540°..+540°`): error panjang tulang `< 0,0001 m`.
   - Production bundle `npm run build` sukses bersih (`core.js` 48,08 KB gzip, `index.js` 42,08 KB gzip, `three.js` 177,31 KB gzip).
+
+---
+
+## Status Selesai — v7.0 (Hitbox 1:1 Anti-Invisible-Obstacle, Jarak LOD 95 m+, Anti-Stutter Web, Spion POV 100% Sinkron 9 Map & Performa/RPM Per Mobil)
+- [x] **1. Fix Total Hitbox & Eliminasi Invisible Obstacle (`src/world/indonesiaRoutes.js`, `src/game/core.js`)**:
+  - `checkCorridorCollision()` kini menggunakan **`signedPerpDistance`** (proyeksi tegak lurus kurva 2-iterasi Newton; error terukur `0,00 cm` di semua tikungan Dewi Sartika & Cipondoh–Tangcity).
+  - `getVehicleBoxesNear()` kini membaca langsung posisi & rotasi aktual `ag.mesh.position` + `ag.mesh.rotation.y` (menghilangkan drift hitbox hingga 3,4 m di tikungan!).
+  - `CAR_COLLIDERS` & `npcColliderSpec` memakai dimensi aktual tiap mobil + inset toleransi 6 cm + opsi toggle **`Debug: Player Hitbox Outline`** di panel `⚙ GFX` (`F3`).
+- [x] **2. Perluas Jarak Render & LOD + Eliminasi Lag/Stutter Web (`indonesiaFleet.js`, `lodSystem.js`, `planarReflection.js`, `core.js`)**:
+  - Batas Full 3D `.glb` (`lod0`) diperjauh dari `23–35 m` menjadi **`95 m` (Tier 0) / `78 m` (Tier 1) / `60 m` (Tier 2)** + `preloadFleetGlbs()` otomatis saat map dibangun.
+  - `createChunkStreamer(140, 480, 180)`, `camera.far = 560`, & `scene.fog.far = 390 m` agar kota & landmark terlihat jauh & tajam.
+  - **Anti-Stutter**: *hysteresis* `stepQuality()` (3 dtk turun / 5 dtk naik), shadow map update tiap 2 frame, reflektor planar `256×256` hanya merender `Layer 3 + 2` & mati otomatis saat POV, budget spion cerdas 2-pass/frame, dan `renderer.compile()` saat countdown.
+- [x] **3. Sinkronisasi Visual & Spion POV di Seluruh 9 Map (`indonesiaRoutes.js`, `roadRibbon.js`, `legacyMapsUpgrade.js`)**:
+  - Seluruh elemen kontekstual (`bigGround`, trotoar, apron, rumah Cipondoh, ruko, gerbang SDD No. 262, atrium Tangcity Mall, SPBU, JPO, ruko keliling arena klasik, palem Jalan Raya, dan deck/pilar Mall) di-tag ke **`Layer 3`** dengan `mirror.cam.far = 145 m`.
+  - Penanda aspal terang `↙ MASUK SDD 262` & `↙ PARKIR TANGCITY` di pintu masuk area parkir.
+- [x] **4. Top Speed, Akselerasi, Rem & Respons RPM Berbeda Tiap Mobil (`src/game/core.js`)**:
+  - **`mclaren`**: `91,0 km/jam` · `8.500 RPM` (6-speed, 0→4.800 RPM dalam `0,38 dtk`)
+  - **`civic2023`**: `64,9 km/jam` · `7.200 RPM` (0→4.800 RPM dalam `0,55 dtk`)
+  - **`civic2015`**: `58,2 km/jam` · `6.800 RPM` (0→4.800 RPM dalam `0,65 dtk`)
+  - **`prius`**: `50,5 km/jam` · `6.000 RPM` (0→4.800 RPM dalam `0,83 dtk`)
+  - **`alphard`**: `45,9 km/jam` · `6.200 RPM` (0→4.800 RPM dalam `0,82 dtk`)
+  - Dial speedometer/takometer POV, bar RPM HUD, & pitch suara mesin otomatis mengikuti mobil yang dipilih.
+
+---
+
+## Status Selesai — v8.0 (1 Kota Tanpa Ujung ~2,18 km Penuh Belokan, Mode Free Roam ∞, Integrasi Mall PGC 3 Lantai & Fix Spawn/Atap Cipondoh)
+- [x] **1. Arsitektur 1 Kota Loop Tertutup Tanpa Ujung (`src/world/unifiedCity.js`)**:
+  - Kurva jalan tertutup `2.179,1 m` (`sambungan 1,00 mm`, **45/48 sektor berkelok S-curve, tikungan kota, & gang perumahan**) tanpa ujung buntu.
+  - **Gedung Parkir Mall 3 Lantai menyatu langsung di kompleks PGC Cililitan** (gerbang barat L1 terhubung mulus ke jalan raya depan PGC — bisa masuk naik ramp A/B ke L2/L3 dan keluar kembali ke jalan kota kapan saja).
+  - Seluruh 10 mode (`freeroam`, `pgc_dewi`, `cipondoh_tangcity`, `mall`, `paralel`, `seri`, `serong`, `stage`, `traffic`, `jalanraya`) berada di dalam **1 scene kota yang sama** (ganti level hanya memindahkan titik spawn & target parkir secara instan `0 ms`).
+  - *Ring-Buffer Arc-Length Chunk Streamer* (`120 m/chunk`, radius busur `470 m` depan / `180 m` belakang) + lalu lintas IDM *closed-loop* yang menyempit otomatis saat melewati gang Cipondoh.
+- [x] **2. Mode Baru `Free Roam ∞` (`index.html`, `src/game/core.js`)**:
+  - Bebas menjelajahi seluruh kota & gedung parkir Mall PGC tanpa timer menang/kalah.
+  - Menyenggol objek statis (trotoar, kanstin, median, pagar, pilar, dinding mall) hanya menahan laju fisik (`carState.v = 0`); **hanya gagal (`MISSION FAILED`) jika menabrak kendaraan orang lain**!
+- [x] **3. Perbaikan Tuntas `cipondoh-house.glb` & Fasad Ruko (`scripts/generate-sculpted-glbs.mjs`, `src/world/indonesianArchitecture.js`)**:
+  - Footprint kavling diseimbangkan simetris (`ctrZ = -0,10 m`) dan ditanam di `lat = ±11,2 m` sehingga pagar berhenti di `lat = ±6,90 m` (**`1,50 m` di luar tepi jalan gang & `3,65 m` bersih dari bodi McLaren saat spawn**).
+  - Atap genteng gelombang 3D kini memiliki plafon bawah (*soffit*), *lisplang*, & dinding segitiga *gable* tertutup rapat (tidak ada lagi atap melayang dari tampilan samping) + fasad foto ruko rata di muka depan `jakarta-ruko.glb` & ter-tag `Layer 3` untuk spion POV.
+
+
+---
+
+## Status Selesai — v9.0 (12-Point Realism & Gameplay Upgrade + Photoreal Tangerang/SDD PBR & 17 Street Voice/Horn SFX)
+- [x] **1. Anti-Stuck Spawn Zone (`clearSpawnZone`, `src/world/unifiedCity.js`)**: Setiap spawn/respawn otomatis mengosongkan seluruh mobil & motor NPC dalam radius `34–36 m` dari mobil pemain.
+- [x] **2. Jalan Raya & Arteri Ramai (`64` Kendaraan IDM Aktif)**: 40 kendaraan searah + 24 arah lawan; 2/3 armada khusus memadatkan koridor Jalan Raya, Dewi Sartika, & Cikokol melalui bukaan U-turn median sebelum/sesudah gang sempit Cipondoh.
+- [x] **3. `37` Mobil Parkir 3D Permanen di Seluruh Parkiran**: Mobil parkir Clearcoat `.glb` tidak pernah disembunyikan di PT SDD No. 262 (termasuk MPV hitam di halaman paving), Mall PGC L1–L3, Plaza Tangcity, Ruko Cikokol, SPBU, Teluk Jalan Raya, & Bundaran Stage 11.
+- [x] **4. Fisika & Animasi Crash Proporsional Kecepatan × RPM (`src/physics/crashPhysics.js`)**: Semakin tinggi laju & RPM mesin saat menabrak, semakin kuat mobil terpental, berputar yaw, suspensi terguncang, percikan api & asap ban 3D berhamburan, serta mobil/motor NPC yang tertabrak ikut mental.
+- [x] **5. Nama Jalan/Kawasan Live di Pojok Kiri Atas (`#stageLabel`, `getDistrictNameAt`)**: Berubah otomatis mengikuti jalan/area parkir yang sedang dimasuki.
+- [x] **6. Free Roam In-Place Respawn (`↻ SPAWN LAGI`)**: Saat crash dengan kendaraan lain di Free Roam, tombol `SPAWN LAGI` me-respawn pemain tepat di titik jalan tersebut (bukan kembali ke awal).
+- [x] **7 & 8. Rekonstruksi 3D Non-Blocky PT Swadharma Duta Data (`sdd-office.glb`), Rute Google Maps Utuh & 19 Material PBR Photoreal (`4,69 MB`)**:
+  - Rute loop `2.228 m` berurutan sesuai Google Maps: **Mall PGC Cililitan (+ Parkir 3 Lantai) → Jl. Dewi Sartika → PT Swadharma Duta Data No. 262 → sambung langsung Gang Cipondoh Makmur → Jl. KH Hasyim Ashari / Cikokol → Tangcity Mall → Jalan Raya Arteri 3-Jalur → Bundaran Stage 11 → kembali ke PGC**.
+  - Gedung **PT Swadharma Duta Data** dibuat khusus dengan `sdd-office.glb` (curtain-wall kaca biru reflektif, pilaster charcoal chamfered, mahkota logo `SDD)`, kanopi kaca tie-rod, pos satpam 262, plang `◄ SDD )`, gedung tetangga kiri/kanan & seberang) + pita trotoar spline mulus tanpa patahan kotak & kanstin hitam-putih tajam.
+- [x] **9, 10 & 11. Tombol `SPACE` Klakson Pemain, Klakson NPC Otomatis & 13 Voice Dialog Pengendara Indonesia (`src/audio/streetAudio.js`, `public/sfx/`)**:
+  - `SPACE` / tombol HUD `📯` membunyikan klakson dual-tone pemain (dibalas *"Sabar! Buru-buru banget lu ah!"* / *"Klakson terus! Emang jalan punya lu?"* oleh pengendara sekitar); EPB dipindah ke tombol `B`.
+  - Rem mendadak, belok tanpa sein `Z/X`, menghalangi lajur, atau menabrak memicu klakson motor/mobil WAV + 13 MP3 dialog jalanan Indonesia beserta subtitle toast di layar.
+- [x] **12. Upgrade Detail 3D Mobil & Motor Jalanan (`indonesiaFleet.js`, `generate-sculpted-glbs.mjs`)**: Pengendara motor lengkap dengan jaket realistis, tas ransel, spion daun, visor helm gelap, sepatu, serta pelat nomor Indonesia `B xxxx XXX` & grille krom pada kendaraan jalanan.

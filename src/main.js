@@ -20,6 +20,22 @@ import {
   buildPgcDewiSartika,
   buildCipondohTangcity,
 } from './world/indonesiaRoutes.js';
+import {
+  LOOP_LEN,
+  UNIFIED_CITY_MODES,
+  buildUnifiedLoopCity,
+  projectToLoop,
+  sampleLoop,
+  loopDeltaS,
+  loopPointAt,
+  roadHalfWidthAtS,
+  isInAlleySector,
+  getDistrictNameAt,
+} from './world/unifiedCity.js';
+import { createCrashPhysicsController } from './physics/crashPhysics.js';
+import { createStreetAudioManager } from './audio/streetAudio.js';
+import { createMinimapController } from './ui/minimap.js';
+import { createMenuBgmController } from './audio/menuBgm.js';
 
 window.THREE = THREE;
 window.__DRP_MODULES__ = {
@@ -38,6 +54,20 @@ window.__DRP_MODULES__ = {
   INDONESIA_ROUTE_MODES,
   buildPgcDewiSartika,
   buildCipondohTangcity,
+  LOOP_LEN,
+  UNIFIED_CITY_MODES,
+  buildUnifiedLoopCity,
+  projectToLoop,
+  sampleLoop,
+  loopDeltaS,
+  loopPointAt,
+  roadHalfWidthAtS,
+  isInAlleySector,
+  getDistrictNameAt,
+  createCrashPhysicsController,
+  createStreetAudioManager,
+  createMinimapController,
+  createMenuBgmController,
 };
 
 import('./game/core.js');

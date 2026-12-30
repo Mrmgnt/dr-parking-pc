@@ -1,0 +1,34 @@
+{
+  "name": "office_facade",
+  "description": "Fasad kantor SDD photorealistic recreate: kaca biru reflektif pohon/langit, mullion abu gelap",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png",
+    "emissive": "emissive.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    2,
+    3
+  ],
+  "world_size_m_per_tile": [
+    16,
+    12
+  ],
+  "roughness_base": 0.35,
+  "metalness_base": 0.15,
+  "normal_scale_suggestion": 1.0,
+  "notes": "1 tile = 4x4 jendela; repeat X mengikuti lebar gedung, Y per ~4 lantai.",
+  "prototype": true,
+  "license": "Original photorealistic recreate (AI-generated + procedural detail, Muse quota); inspired by real Tangerang/Cililitan streetscape, no Google imagery, no brand logos.",
+  "emissive_intensity_suggestion": 0.8,
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, edge crossfade applied"
+}

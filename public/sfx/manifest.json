@@ -1,0 +1,107 @@
+{
+  "count": 17,
+  "sfx": [
+    {
+      "file": "dialog_01_woi_nyetir.mp3",
+      "text": "Woi! Yang bener kalau nyetir!",
+      "category": "dialog",
+      "duration_sec": 2.16
+    },
+    {
+      "file": "dialog_02_mau_kemana.mp3",
+      "text": "Mau ke mana sih lu, goblok!",
+      "category": "dialog",
+      "duration_sec": 1.9
+    },
+    {
+      "file": "dialog_03_macet_jalan.mp3",
+      "text": "Macet! Jalan buruan!",
+      "category": "dialog",
+      "duration_sec": 1.9
+    },
+    {
+      "file": "dialog_04_bisa_bawa_mobil.mp3",
+      "text": "Bisa bawa mobil nggak sih!",
+      "category": "dialog",
+      "duration_sec": 1.72
+    },
+    {
+      "file": "dialog_05_sabar_buru.mp3",
+      "text": "Sabar! Buru-buru banget lu ah!",
+      "category": "dialog",
+      "duration_sec": 2.38
+    },
+    {
+      "file": "dialog_06_klakson_terus.mp3",
+      "text": "Klakson terus! Emang jalan punya lu?",
+      "category": "dialog",
+      "duration_sec": 2.2
+    },
+    {
+      "file": "dialog_07_sein_dong.mp3",
+      "text": "Sein dong! Main belok aja lu!",
+      "category": "dialog",
+      "duration_sec": 2.35
+    },
+    {
+      "file": "dialog_08_minggir.mp3",
+      "text": "Minggir woi, minggir!",
+      "category": "dialog",
+      "duration_sec": 1.46
+    },
+    {
+      "file": "dialog_09_lampu_merah.mp3",
+      "text": "Lampu merah itu berhenti, bukan gas!",
+      "category": "dialog",
+      "duration_sec": 2.53
+    },
+    {
+      "file": "dialog_10_parkir_sembarangan.mp3",
+      "text": "Parkir yang bener dong, jangan di tengah jalan!",
+      "category": "dialog",
+      "duration_sec": 2.53
+    },
+    {
+      "file": "dialog_11_motor_nyelip.mp3",
+      "text": "Motor nyelip terus, hati-hati woi!",
+      "category": "dialog",
+      "duration_sec": 2.2
+    },
+    {
+      "file": "dialog_12_jangan_ngerem.mp3",
+      "text": "Jangan ngerem mendadak, kaget gw!",
+      "category": "dialog",
+      "duration_sec": 2.46
+    },
+    {
+      "file": "dialog_13_slow_amat.mp3",
+      "text": "Pelan amat, naik becak aja lu!",
+      "category": "dialog",
+      "duration_sec": 2.27
+    },
+    {
+      "file": "klakson_mobil_01_pendek.wav",
+      "text": "Klakson mobil dual-tone pendek",
+      "category": "klakson_mobil",
+      "duration_sec": 0.35
+    },
+    {
+      "file": "klakson_mobil_02_panjang.wav",
+      "text": "Klakson mobil dual-tone panjang",
+      "category": "klakson_mobil",
+      "duration_sec": 0.9
+    },
+    {
+      "file": "klakson_motor_01_pendek.wav",
+      "text": "Klakson motor pendek",
+      "category": "klakson_motor",
+      "duration_sec": 0.28
+    },
+    {
+      "file": "klakson_motor_02_dobel.wav",
+      "text": "Klakson motor dobel",
+      "category": "klakson_motor",
+      "duration_sec": 0.47
+    }
+  ]
+}

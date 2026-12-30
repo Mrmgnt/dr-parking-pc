@@ -1,0 +1,32 @@
+{
+  "name": "road_komplek",
+  "description": "Jalan komplek paving block, marka tengah kuning pudar, polisi tidur bergaris",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    1,
+    6
+  ],
+  "world_size_m_per_tile": [
+    6,
+    12
+  ],
+  "roughness_base": 0.93,
+  "metalness_base": 0.0,
+  "normal_scale_suggestion": 1.0,
+  "notes": "Sumbu V = arah jalan; polisi tidur di ujung tile berulang tiap 12m, geser repeat/offset bila terlalu rapat.",
+  "prototype": true,
+  "license": "Original photorealistic recreate (AI-generated + procedural detail, Muse quota); inspired by real Tangerang/Cililitan streetscape, no Google imagery, no brand logos.",
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, edge crossfade applied"
+}

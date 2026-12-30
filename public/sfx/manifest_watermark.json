@@ -1,0 +1,15 @@
+{
+  "pack": "sfx-watermark",
+  "trigger_rules": {
+    "watermark_bang_razki": "Putar acak sekitar 10% dari kejadian dialog jalan/crash ringan, jangan tiap kejadian, cooldown minimal 60 detik antar watermark.",
+    "lawan_arah": "Putar saat pemain melawan arus / lawan arah."
+  },
+  "files": [
+    {"file":"01_lawan_arah_a.mp3","category":"lawan_arah","text":"Woi! Lawan arah lu, tolol!","duration_sec":2.85},
+    {"file":"02_lawan_arah_b.mp3","category":"lawan_arah","text":"Woi! Lawan arah lu, tolol!","duration_sec":2.45},
+    {"file":"03_watermark_razki_a.mp3","category":"watermark","text":"Woi Bang Razki, hati-hati!","duration_sec":2.24},
+    {"file":"04_watermark_razki_b.mp3","category":"watermark","text":"Woi Bang Razki, hati-hati!","duration_sec":2.58},
+    {"file":"05_watermark_razki_c.mp3","category":"watermark","text":"Woi Bang Razki, hati-hati!","duration_sec":2.62},
+    {"file":"06_watermark_razki_pelan.mp3","category":"watermark_cadangan","text":"Bang Razki, pelan-pelan dong!","duration_sec":2.37}
+  ]
+}

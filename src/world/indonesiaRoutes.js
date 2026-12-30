@@ -33,6 +33,7 @@ import {
   buildIndonesianVehicle,
   pickIndonesianType,
   updateVehicleLOD,
+  preloadFleetGlbs,
 } from '../vehicles/indonesiaFleet.js';
 import { createIdmTrafficSimulation } from '../physics/idmTraffic.js';
 
@@ -43,6 +44,64 @@ export function dewiCenterZ(x) {
 }
 export function dewiSlope(x) {
   return dewiCenterZ(x + 0.5) - dewiCenterZ(x - 0.5);
+}
+
+/**
+ * Projects world point (px, pz) perpendicularly onto curved centerline z = centerZFn(x)
+ * via 2 Newton steps, returning { sX, perp } where `perp` is the true signed perpendicular
+ * distance (negative = left/-Z side, positive = right/+Z side).
+ * Eliminates invisible wall drift on tight curves!
+ */
+export function signedPerpDistance(px, pz, centerZFn, slopeFn) {
+  let x = px;
+  for (let k = 0; k < 2; k++) {
+    const zc = centerZFn(x);
+    const s = slopeFn(x);
+    const f = (x - px) + (zc - pz) * s;
+    const df = 1 + s * s;
+    x -= f / df;
+  }
+  const zc = centerZFn(x);
+  const s = slopeFn(x);
+  const invL = 1.0 / Math.hypot(1.0, s);
+  const nx = -s * invL;
+  const nz = 1.0 * invL;
+  return { sX: x, perp: (px - x) * nx + (pz - zc) * nz };
+}
+
+function enableMirrorLayer(obj) {
+  if (!obj) return obj;
+  obj.traverse((o) => {
+    if (o.isMesh) o.layers.enable(3);
+  });
+  return obj;
+}
+
+function buildParkingEntryChevrons(xCenter, zEdge, labelText) {
+  const g = new THREE.Group();
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 192;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 512, 192);
+  ctx.fillStyle = 'rgba(47, 224, 92, 0.88)';
+  ctx.fillRect(14, 16, 484, 18);
+  ctx.fillRect(14, 158, 484, 18);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 54px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(labelText, 256, 98);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(11.5, 4.2),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(xCenter, 0.022, zEdge);
+  m.layers.enable(3);
+  g.add(m);
+  return g;
 }
 
 export function tangcityCenterZ(x) {
@@ -510,9 +569,10 @@ export const INDONESIA_ROUTE_MODES = {
 };
 
 export function buildPgcDewiSartika(pbr, managers = {}) {
+  preloadFleetGlbs();
   const grp = new THREE.Group();
   grp.visible = false;
-  const streamer = createChunkStreamer(140, 360, 130);
+  const streamer = createChunkStreamer(140, 480, 180);
 
   const DEWI_LEFT_DRIVEWAYS = [
     [-184, -146], // SPBU Pertamina wide entrance/exit
@@ -529,6 +589,7 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
   bigGround.rotation.x = -Math.PI / 2;
   bigGround.position.set(15, -0.04, 8);
   bigGround.receiveShadow = true;
+  bigGround.layers.enable(3);
   grp.add(bigGround);
 
   // Distant Urban Skyline Backdrop (1 single merged mesh sealing outer horizon!)
@@ -635,17 +696,17 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
   }
 
   // ---- LANDMARK 1: PGC Cililitan + TransJakarta Skybridge ----
-  const pgc = createPhotoReliefFacade({
+  const pgc = enableMirrorLayer(createPhotoReliefFacade({
     url: './textures/landmarks/pgc_haltrans.jpg',
     width: 38, height: 16.5, depth: 12, relief: 0.68, bodyColor: 0x386b4e,
-  });
+  }));
   placeOnCurve(pgc, -346, -17.2, dewiCenterZ);
-  const tjSkybridge = buildIndonesianJPO(-324, dewiCenterZ(-324), 24);
+  const tjSkybridge = enableMirrorLayer(buildIndonesianJPO(-324, dewiCenterZ(-324), 24));
   tjSkybridge.rotation.y = -Math.atan2(dewiSlope(-324), 1.0);
   streamer.getChunk(-340).add(pgc, tjSkybridge);
 
   // ---- LANDMARK 2: SPBU Pertamina + Green Dishub Highway Gantry ----
-  const spbu = buildPertaminaStation(pbr);
+  const spbu = enableMirrorLayer(buildPertaminaStation(pbr));
   placeOnCurve(spbu, -165, -19.2, dewiCenterZ);
   streamer.getChunk(-165).add(spbu);
 
@@ -665,20 +726,20 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
   streamer.getChunk(-140).add(dishubBoard);
 
   // ---- LANDMARK 3: 3D JPO Dewi Sartika + Pelican Crossing ----
-  const jpoDewi = buildIndonesianJPO(-55, dewiCenterZ(-55), 23.5);
+  const jpoDewi = enableMirrorLayer(buildIndonesianJPO(-55, dewiCenterZ(-55), 23.5));
   jpoDewi.rotation.y = -Math.atan2(dewiSlope(-55), 1.0);
   streamer.getChunk(-55).add(jpoDewi);
 
   // ---- LANDMARK 4: RSUD Budhi Asih 9-Story Tower + Green Angkot Shelter ----
-  const rsud = createPhotoReliefFacade({
+  const rsud = enableMirrorLayer(createPhotoReliefFacade({
     url: './textures/refs/rsud_budhiasih.jpg',
     width: 38, height: 24, depth: 14, relief: 0.75, bodyColor: 0xc8d0d8,
-  });
+  }));
   placeOnCurve(rsud, 94, -18.0, dewiCenterZ);
-  const shelter = new THREE.Mesh(
+  const shelter = enableMirrorLayer(new THREE.Mesh(
     new THREE.BoxGeometry(11, 2.8, 2.2),
     new THREE.MeshStandardMaterial({ color: 0x246b45, roughness: 0.6 })
-  );
+  ));
   shelter.position.y = 1.4;
   placeOnCurve(shelter, 94, -11.4, dewiCenterZ, false);
   streamer.getChunk(94).add(rsud, shelter);
@@ -689,7 +750,7 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
   const leftXs = sampleCurvatureSafeXs(-316, 392, -17.6, dewiCenterZ, 20.5, leftSkip);
   leftXs.forEach((rx, idx) => {
     const url = idx % 2 === 0 ? './textures/landmarks/ruko_kuliner_padang.jpg' : './textures/refs/ruko_dewisartika.jpg';
-    const rL = buildLayeredIndonesianRukoRow({ url, width: 18.8, height: 10.6 + (idx % 2) * 1.3, seed: idx + 1 });
+    const rL = enableMirrorLayer(buildLayeredIndonesianRukoRow({ url, width: 18.8, height: 10.6 + (idx % 2) * 1.3, seed: idx + 1 }));
     placeOnCurve(rL, rx, -17.6, dewiCenterZ);
     streamer.getChunk(rx).add(rL);
 
@@ -702,7 +763,7 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
   const rightXs = sampleCurvatureSafeXs(-345, 392, 17.6, dewiCenterZ, 20.5, []);
   rightXs.forEach((rx, idx) => {
     const url = idx % 2 === 0 ? './textures/refs/ruko_dewisartika.jpg' : './textures/landmarks/ruko_kuliner_padang.jpg';
-    const rR = buildLayeredIndonesianRukoRow({ url, width: 18.8, height: 10.2 + (idx % 3) * 1.0, seed: idx + 30 });
+    const rR = enableMirrorLayer(buildLayeredIndonesianRukoRow({ url, width: 18.8, height: 10.2 + (idx % 3) * 1.0, seed: idx + 30 }));
     placeOnCurve(rR, rx, 17.6, dewiCenterZ);
     streamer.getChunk(rx).add(rR);
 
@@ -737,7 +798,8 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
   }
 
   // ---- LANDMARK 6: Gerbang PT Swadharma Duta Data No. 262 ("<- SDD" Finish at x = 342) ----
-  streamer.getChunk(342).add(buildSddGateDestination(342, -12.6, pbr));
+  const sddDest = enableMirrorLayer(buildSddGateDestination(342, -12.6, pbr));
+  streamer.getChunk(342).add(sddDest, buildParkingEntryChevrons(342, -9.2, '↙ MASUK SDD 262'));
   streamer.attachAll(grp);
 
   // ---- Blender-Grade GLB + Clearcoat Smooth IDM Traffic ----
@@ -793,16 +855,16 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
         const px = outline[i][0];
         const pz = outline[i][1];
         if (px < -370 || px > 404) return 'ujung jalan';
-        const plat = pz - dewiCenterZ(px);
-        if (plat > 9.2) return 'trotoar seberang';
-        const inUturn = (px > -134 && px < -112) || (px > 122 && px < 144);
-        if (!inUturn && Math.abs(plat) < 0.42) return 'median kanstin';
-        if (px >= 325 && px <= 359) {
-          if (plat < -14.4 && Math.abs(px - 342) >= 14.25) return 'pagar kantor';
-          if (plat < -22.2) return 'gedung PT Swadharma Duta Data';
-        } else if (px >= -184 && px <= -146) {
-          if (plat < -21.5) return 'area SPBU Pertamina';
-        } else if (plat < -9.2) {
+        const { sX, perp } = signedPerpDistance(px, pz, dewiCenterZ, dewiSlope);
+        if (perp > 9.35) return 'trotoar seberang';
+        const inUturn = (sX > -134 && sX < -112) || (sX > 122 && sX < 144);
+        if (!inUturn && Math.abs(perp) < 0.36) return 'median kanstin';
+        if (sX >= 325 && sX <= 359) {
+          if (perp < -14.4 && Math.abs(px - 342) >= 14.25) return 'pagar kantor';
+          if (perp < -22.2) return 'gedung PT Swadharma Duta Data';
+        } else if (sX >= -184 && sX <= -146) {
+          if (perp < -21.5) return 'area SPBU Pertamina';
+        } else if (perp < -9.35) {
           return 'trotoar kiri';
         }
       }
@@ -811,16 +873,16 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
     getVehicleBoxesNear(px, pz) {
       const out = [];
       for (const ag of idmSim.agents) {
-        if (Math.abs(ag.x - px) > 9) continue;
-        const az = dewiCenterZ(ag.x) + ag.latOffset;
-        if (Math.abs(az - pz) > 6) continue;
-        const yaw = (ag.dir > 0 ? -Math.PI / 2 : Math.PI / 2) - Math.atan2(dewiSlope(ag.x), 1.0);
+        if (!ag.mesh) continue;
+        const ax = ag.mesh.position.x;
+        const az = ag.mesh.position.z;
+        if (Math.abs(ax - px) > 9.5 || Math.abs(az - pz) > 7.0) continue;
         out.push({
-          x: ag.x,
+          x: ax,
           z: az,
-          hw: ag.prof.halfW,
-          hd: ag.prof.len * 0.5,
-          a: yaw,
+          hw: Math.max(0.28, ag.prof.halfW - 0.06),
+          hd: Math.max(0.75, ag.prof.len * 0.5 - 0.06),
+          a: ag.mesh.rotation.y,
           label: ag.prof.isScooter ? 'motor / ojol' : `kendaraan (${ag.type})`,
         });
       }
@@ -830,9 +892,10 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
 }
 
 export function buildCipondohTangcity(pbr, managers = {}) {
+  preloadFleetGlbs();
   const grp = new THREE.Group();
   grp.visible = false;
-  const streamer = createChunkStreamer(140, 360, 130);
+  const streamer = createChunkStreamer(140, 480, 180);
 
   const TANGCITY_LEFT_DRIVEWAYS = [
     [348, 388], // Tangcity Mall Main Atrium Parking Driveway!
@@ -848,6 +911,7 @@ export function buildCipondohTangcity(pbr, managers = {}) {
   bigGround.rotation.x = -Math.PI / 2;
   bigGround.position.set(10, -0.04, -5);
   bigGround.receiveShadow = true;
+  bigGround.layers.enable(3);
   grp.add(bigGround);
 
   buildDistantUrbanSkyline(grp, -395, 405, tangcityCenterZ);
@@ -870,10 +934,12 @@ export function buildCipondohTangcity(pbr, managers = {}) {
     buildCurvedRibbonGeometry(-402, -210, 56, tangcityCenterZ, -10.8, 13.0, 6.5, 0.03, 2),
     concMat
   );
+  alleyShouldersL.layers.enable(3);
   const alleyShouldersR = new THREE.Mesh(
     buildCurvedRibbonGeometry(-402, -210, 56, tangcityCenterZ, 10.8, 13.0, 6.5, 0.03, 2),
     concMat
   );
+  alleyShouldersR.layers.enable(3);
   grp.add(alleyMesh, bellmouth, alleyShouldersL, alleyShouldersR);
 
   // White Stop Line at Alley Mouth (-212)
@@ -885,6 +951,7 @@ export function buildCipondohTangcity(pbr, managers = {}) {
   stopLine.rotation.x = -Math.PI / 2;
   stopLine.position.set(stopPt.x, 0.020, stopPt.z);
   stopLine.rotation.z = stopPt.roadYaw;
+  stopLine.layers.enable(3);
   grp.add(stopLine);
 
   // Gapura "CIPONDOH MAKMUR"
@@ -900,18 +967,19 @@ export function buildCipondohTangcity(pbr, managers = {}) {
   );
   gpBeam.position.set(0, 4.5, 0);
   gapura.add(gpL, gpR, gpBeam);
+  enableMirrorLayer(gapura);
   placeOnCurve(gapura, -218, 0, tangcityCenterZ, false);
   streamer.getChunk(-218).add(gapura);
 
   // Warung "AHA Agen Kelapa Muda & Ijo" + Curvature-Safe Single-Mesh Baked Houses!
-  const warung1 = buildWarungKelapaCipondoh();
+  const warung1 = enableMirrorLayer(buildWarungKelapaCipondoh());
   placeOnCurve(warung1, -352, -6.6, tangcityCenterZ);
   streamer.getChunk(-352).add(warung1);
 
   const alleyTrees = [];
   const houseXsL = sampleCurvatureSafeXs(-392, -228, -8.5, tangcityCenterZ, 15.8, [[-364, -340]]);
   houseXsL.forEach((hx, i) => {
-    const hL = buildIndonesianResidentialHouse({ width: 11.8, depth: 8.8, twoStory: i % 3 === 0, seed: hx + 500 });
+    const hL = enableMirrorLayer(buildIndonesianResidentialHouse({ width: 11.8, depth: 8.8, twoStory: i % 3 === 0, seed: hx + 500 }));
     placeOnCurve(hL, hx, -8.5, tangcityCenterZ);
     streamer.getChunk(hx).add(hL);
     const tp = curvePoint(hx + 5, -6.1, tangcityCenterZ);
@@ -920,7 +988,7 @@ export function buildCipondohTangcity(pbr, managers = {}) {
 
   const houseXsR = sampleCurvatureSafeXs(-390, -228, 8.5, tangcityCenterZ, 15.8, []);
   houseXsR.forEach((hx, i) => {
-    const hR = buildIndonesianResidentialHouse({ width: 11.8, depth: 8.8, twoStory: (i + 1) % 3 === 0, seed: hx + 900 });
+    const hR = enableMirrorLayer(buildIndonesianResidentialHouse({ width: 11.8, depth: 8.8, twoStory: (i + 1) % 3 === 0, seed: hx + 900 }));
     placeOnCurve(hR, hx, 8.5, tangcityCenterZ);
     streamer.getChunk(hx).add(hR);
   });
@@ -1001,10 +1069,10 @@ export function buildCipondohTangcity(pbr, managers = {}) {
   const tangcityBikes = [];
   const pinangXsL = sampleCurvatureSafeXs(-192, -62, -18.2, tangcityCenterZ, 20.5, []);
   pinangXsL.forEach((rx, idx) => {
-    const rL = buildLayeredIndonesianRukoRow({
+    const rL = enableMirrorLayer(buildLayeredIndonesianRukoRow({
       url: idx % 2 === 0 ? './textures/landmarks/ruko_kuliner_padang.jpg' : './textures/refs/ruko_dewisartika.jpg',
       width: 18.8, height: 10.5, seed: idx + 50,
-    });
+    }));
     placeOnCurve(rL, rx, -18.2, tangcityCenterZ);
     streamer.getChunk(rx).add(rL);
     for (let b = -1; b <= 1; b++) {
@@ -1014,10 +1082,10 @@ export function buildCipondohTangcity(pbr, managers = {}) {
   });
   const pinangXsR = sampleCurvatureSafeXs(-192, -62, 18.2, tangcityCenterZ, 20.5, []);
   pinangXsR.forEach((rx, idx) => {
-    const rR = buildLayeredIndonesianRukoRow({
+    const rR = enableMirrorLayer(buildLayeredIndonesianRukoRow({
       url: idx % 2 === 0 ? './textures/refs/ruko_dewisartika.jpg' : './textures/landmarks/ruko_kuliner_padang.jpg',
       width: 18.8, height: 10.2, seed: idx + 70,
-    });
+    }));
     placeOnCurve(rR, rx, 18.2, tangcityCenterZ);
     streamer.getChunk(rx).add(rR);
   });
@@ -1027,10 +1095,10 @@ export function buildCipondohTangcity(pbr, managers = {}) {
     const shops = sampleCurvatureSafeXs(-37, side < 0 ? 321 : 384, side * 19,
       tangcityCenterZ, 22, [[-48, -24], [135, 185]]);
     shops.forEach((x, i) => {
-      const row = buildLayeredIndonesianRukoRow({
+      const row = enableMirrorLayer(buildLayeredIndonesianRukoRow({
         url: i % 2 ? './textures/refs/ruko_dewisartika.jpg' : './textures/landmarks/ruko_kuliner_padang.jpg',
         width: 19, height: 9.2 + (i % 3) * 1.4, seed: 90 + i + side * 21,
-      });
+      }));
       placeOnCurve(row, x, side * 19, tangcityCenterZ);
       streamer.getChunk(x).add(row);
     });
@@ -1101,9 +1169,9 @@ export function buildCipondohTangcity(pbr, managers = {}) {
   }
   buildGlobalInstancedParkedScooters(grp, tangcityBikes);
 
-  const mallAtrium = buildMallTangcityAtrium();
+  const mallAtrium = enableMirrorLayer(buildMallTangcityAtrium());
   mallAtrium.position.set(368, 0, -24.5);
-  streamer.getChunk(368).add(mallAtrium);
+  streamer.getChunk(368).add(mallAtrium, buildParkingEntryChevrons(368, -9.8, '↙ PARKIR TANGCITY'));
 
   streamer.attachAll(grp);
 
@@ -1156,23 +1224,24 @@ export function buildCipondohTangcity(pbr, managers = {}) {
         const px = outline[i][0];
         const pz = outline[i][1];
         if (px < -398 || px > 404) return 'ujung jalan';
-        const plat = pz - tangcityCenterZ(px);
-        if (px < -220) {
-          if (Math.abs(plat) > 4.55) return 'pagar rumah gang Cipondoh';
-        } else if (px < -204) {
-          // Smooth bellmouth flare collision boundary!
-          const t = (px - -220) / 16;
-          const maxLat = 4.55 + t * 5.45;
-          if (Math.abs(plat) > maxLat) return 'tikungan mulut gang';
+        const { sX, perp } = signedPerpDistance(px, pz, tangcityCenterZ, tangcitySlope);
+        if (sX < -220) {
+          if (Math.abs(perp) > 4.65) return 'pagar rumah gang Cipondoh';
+        } else if (sX < -204) {
+          // Smooth bellmouth flare collision boundary along true perpendicular normal!
+          const t = (sX - -220) / 16;
+          const smooth = t * t * (3 - 2 * t);
+          const maxLat = 4.65 + smooth * 5.55;
+          if (Math.abs(perp) > maxLat) return 'tikungan mulut gang';
         } else {
-          if (plat > 10.0) return 'trotoar boulevard';
-          const inUturn = (px > -48 && px < -24) || (px > 148 && px < 172);
-          if (!inUturn && Math.abs(plat) < 0.62) return 'median boulevard';
-          if (px >= 348 && px <= 388) {
+          if (perp > 10.15) return 'trotoar boulevard';
+          const inUturn = (sX > -48 && sX < -24) || (sX > 148 && sX < 172);
+          if (!inUturn && Math.abs(perp) < 0.56) return 'median boulevard';
+          if (sX >= 348 && sX <= 388) {
             if (Math.abs(Math.abs(px - 368) - 8.5) < 0.36 && Math.abs(pz + 20.3) < 0.36) return 'pilar lobi';
             if (px >= 349.6 && px <= 356.3 && Math.abs(pz + 14.2) < 1) return 'parkir motor';
-            if (plat < -22.6) return 'fasad Tangcity Mall';
-          } else if (plat < -10.0) {
+            if (perp < -22.6) return 'fasad Tangcity Mall';
+          } else if (perp < -10.15) {
             return 'trotoar kiri';
           }
         }
@@ -1182,16 +1251,16 @@ export function buildCipondohTangcity(pbr, managers = {}) {
     getVehicleBoxesNear(px, pz) {
       const out = [];
       for (const ag of idmSim.agents) {
-        if (Math.abs(ag.x - px) > 9) continue;
-        const az = tangcityCenterZ(ag.x) + ag.latOffset;
-        if (Math.abs(az - pz) > 6) continue;
-        const yaw = (ag.dir > 0 ? -Math.PI / 2 : Math.PI / 2) - Math.atan2(tangcitySlope(ag.x), 1.0);
+        if (!ag.mesh) continue;
+        const ax = ag.mesh.position.x;
+        const az = ag.mesh.position.z;
+        if (Math.abs(ax - px) > 9.5 || Math.abs(az - pz) > 7.0) continue;
         out.push({
-          x: ag.x,
+          x: ax,
           z: az,
-          hw: ag.prof.halfW,
-          hd: ag.prof.len * 0.5,
-          a: yaw,
+          hw: Math.max(0.28, ag.prof.halfW - 0.06),
+          hd: Math.max(0.75, ag.prof.len * 0.5 - 0.06),
+          a: ag.mesh.rotation.y,
           label: ag.prof.isScooter ? 'motor / ojol' : `kendaraan (${ag.type})`,
         });
       }

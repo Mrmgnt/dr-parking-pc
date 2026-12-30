@@ -46,6 +46,7 @@ export function createGraphicsInspector({ scene, postProcess, visualUpgrades, ge
     ikHands: true,
     threePointRim: true,
     dof: true,
+    debugHitbox: false,
     panelOpen: false,
   };
 
@@ -103,6 +104,7 @@ export function createGraphicsInspector({ scene, postProcess, visualUpgrades, ge
       <label><input type="checkbox" id="gfxRim" checked> <span>8. Three-Point Lighting (Key + Fill + Rim)</span></label>
       <div class="gfxBadge">✓ 9. PCF Soft Shadow Mapping</div>
       <label><input type="checkbox" id="gfxDof" checked> <span>10. Optical Depth of Field</span></label>
+      <label><input type="checkbox" id="gfxHitbox"> <span>Debug: Player Hitbox Outline</span></label>
     </div>
   `;
   document.body.appendChild(panel);
@@ -129,6 +131,18 @@ export function createGraphicsInspector({ scene, postProcess, visualUpgrades, ge
   panel.querySelector('#gfxDof').addEventListener('change', (e) => {
     state.dof = e.target.checked;
     if (postProcess?.setDofEnabled) postProcess.setDofEnabled(state.dof);
+    if (onChange) onChange();
+  });
+  let hitboxMesh = null;
+  panel.querySelector('#gfxHitbox').addEventListener('change', (e) => {
+    state.debugHitbox = e.target.checked;
+    if (!hitboxMesh && visualUpgrades?.carRef) {
+      const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.76, 0.9, 4.36));
+      hitboxMesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x00ff88 }));
+      hitboxMesh.position.y = 0.55;
+      visualUpgrades.carRef.add(hitboxMesh);
+    }
+    if (hitboxMesh) hitboxMesh.visible = state.debugHitbox;
     if (onChange) onChange();
   });
 
