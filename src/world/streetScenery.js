@@ -30,9 +30,9 @@ function getOrganicLeafMaterial() {
     const lh = 5.5 + rand() * 6.5;
 
     const sunBoost = Math.max(0, (128 - cy) / 128) * 32 + distNorm * 22;
-    const r = Math.round(32 + sunBoost * 0.65 + rand() * 18);
-    const gr = Math.round(78 + sunBoost * 1.15 + rand() * 28);
-    const b = Math.round(24 + sunBoost * 0.35 + rand() * 12);
+    const r = Math.round(55 + sunBoost * 0.8 + rand() * 18);
+    const gr = Math.round(74 + sunBoost * 0.96 + rand() * 28);
+    const b = Math.round(41 + sunBoost * 0.56 + rand() * 12);
 
     g.save();
     g.translate(cx, cy);

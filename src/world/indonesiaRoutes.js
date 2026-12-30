@@ -101,7 +101,7 @@ function makeSignTexture(lines, bg = '#0e5c3a', fg = '#ffffff', w = 512, h = 192
   const step = (h - 24) / lines.length;
   lines.forEach((line, i) => {
     g.font = i === 0 ? '900 30px Arial' : '700 23px Arial';
-    g.fillText(line, 26, 16 + step * (i + 0.5));
+    g.fillText(line, 26, 16 + step * (i + 0.5), w - 52);
   });
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -304,11 +304,47 @@ function buildPertaminaStation(pbr) {
   return grp;
 }
 
+// One baked facade per building, including recessed frames and contact shading.
+function glazedFront(width, height, floors, bays, trim) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const w = c.width / bays, h = c.height / floors;
+  ctx.fillStyle = '#cbc9bf';
+  ctx.fillRect(0, 0, 512, 256);
+  for (let row = 0; row < floors; row++) {
+    const y = row * h;
+    const glass = ctx.createLinearGradient(0, y, 0, y + h);
+    glass.addColorStop(0, '#142835');
+    glass.addColorStop(0.38, '#7594a2');
+    glass.addColorStop(0.7, '#374e57');
+    glass.addColorStop(1, '#192c34');
+    ctx.fillStyle = trim;
+    ctx.fillRect(0, y, 512, h * 0.12);
+    for (let i = 0; i < bays; i++) {
+      ctx.fillStyle = '#223038';
+      ctx.fillRect(i*w+2, y+h*0.22, w-4, h*0.71);
+      ctx.fillStyle = glass;
+      ctx.fillRect(i*w+4, y+h*0.22+2, w-8, h*0.71-4);
+      ctx.fillStyle = (i+row*3)%7 === 0 ? '#f6ca8266' : '#16243144';
+      ctx.fillRect(i*w+4, y+h*0.24, w/2-4, h*0.66);
+      ctx.fillStyle = '#bcc6c7';
+      ctx.fillRect(i*w+w/2, y+h*0.22, 1.5, h*0.71);
+    }
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(width, height),
+    new THREE.MeshStandardMaterial({ map, roughness: 0.48, emissiveMap: map, emissive: 0x343434 }));
+}
+
 function buildSddGateDestination(x, z, pbr) {
   const grp = new THREE.Group();
   const pavMat = new THREE.MeshStandardMaterial({
     map: pbr?.pavingMap || null,
     normalMap: pbr?.pavingNormal || null,
+    normalScale: new THREE.Vector2(0.26, 0.26),
     color: pbr?.pavingMap ? 0xffffff : 0x6b6965,
     roughness: 0.86,
   });
@@ -320,19 +356,33 @@ function buildSddGateDestination(x, z, pbr) {
   driveway.layers.enable(3);
   grp.add(driveway);
 
-  const office = createPhotoReliefFacade({
-    url: './textures/refs/gate_sdd.jpg',
-    width: 26, height: 11.5, depth: 9, relief: 0.58, bodyColor: 0x2c3b4d,
-  });
-  office.position.set(0, 0, -14.2);
-  grp.add(office);
+  const office = new THREE.Mesh(new THREE.BoxGeometry(29, 11.5, 9),
+    new THREE.MeshStandardMaterial({ color: 0xaaa99f, roughness: 0.88 }));
+  office.position.set(0, 5.75, -18.7);
+  const windows = glazedFront(29, 11.5, 3, 12, '#32506b');
+  windows.position.set(0, 5.75, -14.18);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(14, 0.32, 3.8),
+    new THREE.MeshStandardMaterial({ color: 0x485762 }));
+  canopy.position.set(0, 3.65, -12.4);
+  const nameplate = new THREE.Mesh(new THREE.PlaneGeometry(11, 1.05),
+    new THREE.MeshStandardMaterial({ map: makeSignTexture(['PT SWADHARMA DUTA DATA'], '#193859', '#ffffff', 512, 64) }));
+  nameplate.position.set(0, 4.12, -10.46);
+  grp.add(office, windows, canopy, nameplate);
 
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e8ec, roughness: 0.82 });
   const postL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.5, 1.1), wallMat);
   postL.position.set(-7.5, 1.25, 2.2); postL.castShadow = true;
   const postR = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.7, 2.2), wallMat);
   postR.position.set(7.8, 1.35, 1.8); postR.castShadow = true;
-  grp.add(postL, postR);
+  const security = glazedFront(2.4, 2.2, 1, 2, '#305577');
+  security.position.set(7.8, 1.55, 2.92);
+  const side = security.clone();
+  side.rotation.y = -Math.PI / 2;
+  side.scale.x = 0.91;
+  side.position.set(6.58, 1.55, 1.8);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 3), canopy.material);
+  roof.position.set(7.8, 2.8, 1.8);
+  grp.add(postL, postR, security, side, roof);
 
   const sddTex = makeSignTexture(['← SDD', 'NO. 262'], '#0d5bb5', '#ffffff', 256, 112);
   const sddSign = new THREE.Mesh(
@@ -472,6 +522,7 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
   const aspMat = new THREE.MeshStandardMaterial({
     map: pbr?.corridorRoadMap || pbr?.asphaltMap || null,
     normalMap: pbr?.corridorRoadNormal || pbr?.asphaltNormal || null,
+    normalScale: new THREE.Vector2(0.2, 0.2),
     roughnessMap: pbr?.corridorRoadRough || pbr?.asphaltRough || null,
     roughness: 0.85,
   });
@@ -866,6 +917,7 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
   const aspMat = new THREE.MeshStandardMaterial({
     map: pbr?.corridorRoadMap || pbr?.asphaltMap || null,
     normalMap: pbr?.corridorRoadNormal || pbr?.asphaltNormal || null,
+    normalScale: new THREE.Vector2(0.2, 0.2),
     roughnessMap: pbr?.corridorRoadRough || pbr?.asphaltRough || null,
     roughness: 0.84,
   });

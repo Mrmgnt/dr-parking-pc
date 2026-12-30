@@ -227,7 +227,10 @@ export function createIndonesianPBRTextures() {
   const bw = 32, bh = 16;
   for (let row = -2; row < 18; row++) {
     for (let col = -2; col < 18; col++) {
-      const horiz = (row + col) % 2 === 0;
+      // Each pair occupies two cells; only paint the starting cells.
+      const phase = (col - row + 20) % 4;
+      if (phase === 1 || phase === 2) continue;
+      const horiz = phase === 0;
       const x = col * bh;
       const y = row * bh;
       const shade = 104 + Math.floor(rand() * 28);
@@ -242,7 +245,7 @@ export function createIndonesianPBRTextures() {
       }
     }
   }
-  const pavN = heightCanvasToNormalCanvas(pavH, 2.6);
+  const pavN = heightCanvasToNormalCanvas(pavH, 1.1);
 
   // 4. Rumput Tropis
   const grC = makeCanvas(512, 512);
@@ -327,8 +330,8 @@ export function createIndonesianPBRTextures() {
     bikeLaneMap: configureTex(bikeC, 1, 1, true),
     sidewalkMap: configureTex(swC, 1, 1, true),
     sidewalkNormal: configureTex(swN, 1, 1, false),
-    pavingMap: configureTex(pavC, 6, 6, true),
-    pavingNormal: configureTex(pavN, 6, 6, false),
+    pavingMap: configureTex(pavC, 14, 9, true),
+    pavingNormal: configureTex(pavN, 14, 9, false),
     grassMap: configureTex(grC, 14, 10, true),
     grassNormal: configureTex(grN, 14, 10, false),
     kanstinMap: configureTex(ktC, 12, 1, true),

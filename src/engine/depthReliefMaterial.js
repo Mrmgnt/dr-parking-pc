@@ -257,6 +257,8 @@ export function displaceGridByDepth(planeGeo, depthGrid, gridW, gridH, maxDepth 
  * Builds a ready-to-place 3D Depth-Relief Facade / Prop Mesh from a photo URL!
  * Returns a Group immediately with placeholder geometry that upgrades seamlessly once loaded.
  */
+const reliefMaps = new Map();
+
 export function createPhotoReliefFacade({
   url,
   width = 16,
@@ -275,7 +277,7 @@ export function createPhotoReliefFacade({
   if (!skipBacking) {
     const boxMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.86 });
     const backing = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), boxMat);
-    backing.position.set(0, height * 0.5, -depth * 0.5);
+    backing.position.set(0, height * 0.5, -depth * 0.5 - relief * 0.32);
     backing.castShadow = true;
     backing.receiveShadow = true;
     grp.add(backing);
@@ -300,26 +302,31 @@ export function createPhotoReliefFacade({
 
   loadImageCached(url)
     .then((img) => {
-      const c = makeCanvas(256, 160);
-      c.getContext('2d').drawImage(img, 0, 0, 256, 160);
-      const maps = computeDepthAndEmissiveMaps(c, prior);
+      const key = prior + ":" + url;
+      if (!reliefMaps.has(key)) {
+        const c = makeCanvas(256, 160);
+        c.getContext('2d').drawImage(img, 0, 0, 256, 160);
+        const maps = computeDepthAndEmissiveMaps(c, prior);
 
-      const colorTex = new THREE.Texture(img);
-      colorTex.colorSpace = THREE.SRGBColorSpace;
-      colorTex.anisotropy = 4;
-      colorTex.needsUpdate = true;
+        const colorTex = new THREE.Texture(img);
+        colorTex.colorSpace = THREE.SRGBColorSpace;
+        colorTex.anisotropy = 4;
+        colorTex.needsUpdate = true;
 
-      const normalTex = new THREE.CanvasTexture(maps.normalCanvas);
-      const heightTex = new THREE.CanvasTexture(maps.heightCanvas);
-      const emissiveTex = new THREE.CanvasTexture(maps.emissiveCanvas);
-      emissiveTex.colorSpace = THREE.SRGBColorSpace;
+        const normalTex = new THREE.CanvasTexture(maps.normalCanvas);
+        const heightTex = new THREE.CanvasTexture(maps.heightCanvas);
+        const emissiveTex = new THREE.CanvasTexture(maps.emissiveCanvas);
+        emissiveTex.colorSpace = THREE.SRGBColorSpace;
+        reliefMaps.set(key, { maps, colorTex, normalTex, heightTex, emissiveTex });
+      }
+      const { maps, colorTex, normalTex, heightTex, emissiveTex } = reliefMaps.get(key);
 
       displaceGridByDepth(gridGeo, maps.depthGrid, maps.gridW, maps.gridH, relief);
       frontMat.map = colorTex;
       frontMat.normalMap = normalTex;
-      frontMat.normalScale.set(0.85, 0.85);
+      frontMat.normalScale.set(0.32, 0.32);
       frontMat.emissiveMap = emissiveTex;
-      attachParallaxReliefShader(frontMat, heightTex, 0.025);
+      attachParallaxReliefShader(frontMat, heightTex, 0.012);
       frontMat.needsUpdate = true;
     })
     .catch(() => {});
