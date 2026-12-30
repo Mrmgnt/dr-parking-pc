@@ -68,7 +68,7 @@ const ColorGradingShader = {
       vec3 splitTint = mix(uShadowTint, uHighlightTint, smoothstep(0.12, 0.82, lum));
       col *= splitTint;
       col = mix(vec3(lum), col, uSaturation);
-      col = max(vec3(0.0), (col - 0.5) * uContrast + 0.5);
+      col = max(vec3(0.0), (col - 0.18) * uContrast + 0.18 + 0.003);
 
       vec2 d = vUv - 0.5;
       float vig = 1.0 - dot(d, d) * uVignette;
@@ -95,11 +95,11 @@ export const TIME_PRESETS = {
     hemiIntensity: 0.95,
     fogColor: 0xb9d2e3,
     exposure: 1.08,
-    bloomStrength: 0.28,
+    bloomStrength: 0.15,
     bloomRadius: 0.35,
-    bloomThreshold: 0.92,
-    contrast: 1.06,
-    saturation: 1.10,
+    bloomThreshold: 1.12,
+    contrast: 1.015,
+    saturation: 0.96,
     highlightTint: [1.03, 1.01, 0.98],
     shadowTint: [0.96, 0.98, 1.04],
     vignette: 0.20,
@@ -113,21 +113,21 @@ export const TIME_PRESETS = {
     skyMid: 0xc27b5c,
     skyHorizon: 0xf7b267,
     skyGround: 0x4d433c,
-    sunColor: 0xffae52,
+    sunColor: 0xffcc91,
     sunIntensity: 2.25,
     sunOffset: [38, 15, 20],
-    hemiSky: 0xffcfa3,
+    hemiSky: 0xffe9d6,
     hemiGround: 0x4d473e,
-    hemiIntensity: 0.78,
+    hemiIntensity: 1.14,
     fogColor: 0xd99e73,
     exposure: 1.05,
-    bloomStrength: 0.46,
+    bloomStrength: 0.26,
     bloomRadius: 0.44,
-    bloomThreshold: 0.74,
-    contrast: 1.09,
-    saturation: 1.14,
-    highlightTint: [1.08, 0.99, 0.90],
-    shadowTint: [0.90, 0.94, 1.08],
+    bloomThreshold: 1.12,
+    contrast: 1.015,
+    saturation: 0.96,
+    highlightTint: [1.035, 1.0, 0.965],
+    shadowTint: [0.98, 1.0, 1.035],
     vignette: 0.28,
     volumetricMult: 0.58,
     windowEmissive: 0.65,
@@ -144,14 +144,14 @@ export const TIME_PRESETS = {
     sunOffset: [-22, 30, -18],
     hemiSky: 0x3b5887,
     hemiGround: 0x1c222b,
-    hemiIntensity: 0.52,
+    hemiIntensity: 0.74,
     fogColor: 0x18253a,
     exposure: 0.98,
-    bloomStrength: 0.72,
+    bloomStrength: 0.42,
     bloomRadius: 0.52,
-    bloomThreshold: 0.52,
-    contrast: 1.11,
-    saturation: 1.08,
+    bloomThreshold: 1.12,
+    contrast: 1.015,
+    saturation: 0.96,
     highlightTint: [1.02, 1.02, 1.06],
     shadowTint: [0.90, 0.95, 1.10],
     vignette: 0.34,
@@ -209,11 +209,12 @@ export function createPostProcessPipeline({ renderer, scene, camera, onPresetCha
   function setSize(width, height, pixelRatio) {
     composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
-    bloomPass.resolution.set(
-      Math.max(1, Math.floor(width * 0.5)),
-      Math.max(1, Math.floor(height * 0.5))
-    );
-    gradePass.uniforms.uTexelSize.value.set(1 / Math.max(1, width), 1 / Math.max(1, height));
+    const w = Math.max(1, Math.round(width * pixelRatio));
+    const h = Math.max(1, Math.round(height * pixelRatio));
+    // Composer resizes every pass; resize actual bloom targets afterwards.
+    const scale = currentTier === 0 ? 0.75 : 0.5;
+    bloomPass.setSize(Math.ceil(w * scale), Math.ceil(h * scale));
+    gradePass.uniforms.uTexelSize.value.set(1 / w, 1 / h);
   }
 
   let dofEnabled = true;
@@ -248,7 +249,8 @@ export function createPostProcessPipeline({ renderer, scene, camera, onPresetCha
     setDofEnabled,
     isDofEnabled() { return dofEnabled; },
     render() {
-      composer.render();
+      if (currentTier === 2) renderer.render(scene, camera);
+      else composer.render();
     },
   };
 }

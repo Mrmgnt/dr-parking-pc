@@ -63,12 +63,12 @@ const WetPuddleReflectorShader = {
       // Subtle water surface micro-ripple on projective UV
       vec4 proj = vUvProj;
       float rip = sin(vWorldPos.x * 3.5 + uRippleTime * 1.8) * cos(vWorldPos.z * 3.9 - uRippleTime * 1.4);
-      proj.xy += rip * 0.012 * proj.w;
+      proj.xy += rip * 0.002 * proj.w;
 
       vec4 refl = texture2DProj(tDiffuse, proj);
       vec3 viewDir = normalize(cameraPosition - vWorldPos);
       float fresnel = pow(1.0 - clamp(abs(viewDir.y), 0.0, 1.0), 2.4);
-      float alpha = clamp(mask * uOpacity * (0.38 + 0.85 * fresnel), 0.0, 0.82);
+      float alpha = clamp(mask * uOpacity * (0.15 + 0.78 * fresnel), 0.0, 0.82);
 
       gl_FragColor = vec4(refl.rgb * color, alpha);
     }
@@ -105,6 +105,7 @@ export function createPlanarReflectionManager() {
     parent = null,
     tag = 'stage',
   } = {}) {
+    texSize = Math.min(512, texSize);
     const geo = customGeometry || new THREE.PlaneGeometry(width, length);
     const shaderClone = {
       name: WetPuddleReflectorShader.name,

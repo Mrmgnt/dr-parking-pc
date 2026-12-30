@@ -42,7 +42,7 @@ export function createVolumetricConeMaterial({
         float fresnel = pow(clamp(abs(dot(normalize(vNormalW), viewDir)), 0.0, 1.0), 1.75);
         // Axial fade from lamp apex (vUv.y=1) down to ground (vUv.y=0)
         float axial = smoothstep(0.0, 0.28, vUv.y) * pow(vUv.y, 0.65);
-        float a = fresnel * axial * uOpacity;
+        float a = fresnel * axial * uOpacity * (1.0 - smoothstep(30.0, 75.0, distance(cameraPosition, vWorldPos)));
         if (a < 0.003) discard;
         gl_FragColor = vec4(uColor * a * 1.35, a);
       }
@@ -94,6 +94,10 @@ function createSingleConeMaterial(color = 0xfff4d8, opacity = 0.24) {
 export function createVolumetricLightManager() {
   const registeredMaterials = [];
   const groups = [];
+  let tier = 0, mirror = false;
+  function sync() {
+    for (const g of groups) g.visible = !mirror && tier < 2 && (!g.isInstancedMesh || (tier === 0 && baseMultiplier > 0.1));
+  }
   let baseMultiplier = 0.14; // default 'siang' subtle shaft; ramps up in 'sore' & 'malam'
 
   function registerMat(mat, maxOpacity) {
@@ -159,17 +163,20 @@ export function createVolumetricLightManager() {
     inst.instanceMatrix.needsUpdate = true;
     inst.frustumCulled = false;
     groups.push(inst);
+    sync();
     return inst;
   }
 
   return {
     attachCarHeadlightBeams,
     createInstancedStreetCones,
+    setQualityTier(value) { tier = value; sync(); },
     setMirrorPass(active) {
-      for (const g of groups) g.visible = !active;
+      mirror = active; sync();
     },
     setPresetMultiplier(mult) {
       baseMultiplier = mult;
+      sync();
       for (const m of registeredMaterials) {
         m.uniforms.uOpacity.value = m.userData.maxOpacity * baseMultiplier;
       }

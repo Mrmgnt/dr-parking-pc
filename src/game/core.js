@@ -4692,6 +4692,8 @@ function syncVisuals(t,snap,frameDt,interpAlpha){
   camera.position.copy(camPos); camera.lookAt(camLook);
 }
 
+renderer.info.autoReset=false;
+var lastTriangles=0;
 var lastT=performance.now(), acc=0, fpsEMA=60, lastDrawCalls=0;
 /* Kualitas adaptif 3 tier, dievaluasi tiap ~1,5 dtk saat main:
    FPS < 42 turun tier, FPS > 57 naik lagi (histeresis biar stabil).
@@ -4700,14 +4702,15 @@ var lastT=performance.now(), acc=0, fpsEMA=60, lastDrawCalls=0;
 var qualityTier=0, qualityTimer=0, mirrorFrameSkip=1, frameCount=0;
 var QUALITY=[
   {pr:PR_CAP,shadow:1024,mirror:1.0,skip:1},
-  {pr:Math.min(PR_CAP,1.15),shadow:768,mirror:0.75,skip:1},
-  {pr:0.9,shadow:512,mirror:0.55,skip:2}
+  {pr:Math.min(PR_CAP,1),shadow:512,mirror:0.75,skip:1},
+  {pr:0.85,shadow:512,mirror:0.55,skip:2}
 ];
 function applyQualityTier(tier){
   qualityTier=Math.max(0,Math.min(2,tier));
   var q=QUALITY[qualityTier];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,q.pr));
   renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.shadowMap.enabled=qualityTier<2;
   if(sun.shadow.mapSize.x!==q.shadow){
     sun.shadow.mapSize.set(q.shadow,q.shadow);
     if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; }
@@ -4723,6 +4726,7 @@ function applyQualityTier(tier){
     postProcess.setQualityTier(qualityTier);
     postProcess.setSize(window.innerWidth,window.innerHeight,effPr);
   }
+  if(volumetricMgr) volumetricMgr.setQualityTier(qualityTier);
   if(planarMgr) planarMgr.setQualityTier(qualityTier);
   renderer.shadowMap.needsUpdate=true;
   requestRender();
@@ -4737,6 +4741,7 @@ function stepQuality(dt){
 function frame(now){
   requestAnimationFrame(frame);
   try{
+    renderer.info.reset();
     var rawDt=(now-lastT)/1000;
     if(rawDt>0) fpsEMA=fpsEMA*0.95+(1/Math.max(rawDt,0.001))*0.05;
     var dt=Math.min(0.1,Math.max(0,rawDt)); lastT=now;
@@ -4754,7 +4759,7 @@ function frame(now){
         if(postProcess) postProcess.render(); else renderer.render(scene,camera);
         lastRenderMs=performance.now()-r0;
         if(lastRenderMs>maxRenderMs) maxRenderMs=lastRenderMs;
-        lastDrawCalls=renderer.info.render.calls;
+        lastDrawCalls=renderer.info.render.calls; lastTriangles=renderer.info.render.triangles;
       }
       return;
     }
@@ -4775,7 +4780,7 @@ function frame(now){
     if(postProcess) postProcess.render(); else renderer.render(scene,camera);
     lastRenderMs=performance.now()-r1;
     if(lastRenderMs>maxRenderMs) maxRenderMs=lastRenderMs;
-    lastDrawCalls=renderer.info.render.calls;
+    lastDrawCalls=renderer.info.render.calls; lastTriangles=renderer.info.render.triangles;
     renderDirty=false;
   }catch(err){
     var b=$("errBox");
@@ -5186,7 +5191,7 @@ window.DrParkingPC={
     shadow:sun.shadow.mapSize.x,mirrorSkip:mirrorFrameSkip,
     mirrors:mirrors.map(function(m){ return [m.rt.width,m.rt.height]; }),
     modeBuilt:Object.assign({},modeBuilt),
-    drawCalls:lastDrawCalls,fps:Math.round(fpsEMA)}; },
+    drawCalls:lastDrawCalls,triangles:lastTriangles,shadowEnabled:renderer.shadowMap.enabled,frameMs:1000/Math.max(1,fpsEMA),fps:Math.round(fpsEMA)}; },
   menuStep:function(){ return menuStep; },
   drawCalls:function(){ return lastDrawCalls; },
   timings:function(){ return {menuInteractiveMs:bootMenuMs,
