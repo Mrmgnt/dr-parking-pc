@@ -2,6 +2,28 @@
 
 Dokumen acuan roadmap proyek `Mrmgnt/dr-parking-pc` (Web & HP, Three.js + Vite).
 
+## v6 — Koridor ringkas dan anggaran render browser
+
+Bagian versi lama di bawah adalah riwayat, bukan jaminan FPS atau daftar rute aktif.
+
+- PGC–Dewi Sartika–SDD: fasad prosedural, pos, pagar, kanopi, paving dan bayangan kontak.
+- Cipondoh Makmur–KH Hasyim Ashari–Cikokol–Tangcity Mall menggantikan Alam Sutera. Pilihan lama `cipondoh_alsut` dibaca sebagai `cipondoh_tangcity`. Kedua koridor bukan rekonstruksi geografis 1:1.
+- Tier 0: pantulan planar maksimal 512 px, bloom ambang HDR (bukan mask objek), grading dan sorot PJU sore/malam. Tier 1 tanpa pantulan dan sorot PJU. Tier 2 render langsung, tanpa shadow map atau post-processing, satu spion per frame.
+- Kendaraan bergerak memakai GLB dekat, mesh menengah dan atlas delapan sudut jauh. Batas nominal High 35/80/180 m, dengan hysteresis. Jalankan `node scripts/check-traffic-lod.mjs` dan `npm run build`.
+
+### Pengukuran lokal
+
+[Perbandingan parkiran](docs/visual-v6/comparison.jpg): kiri baseline `8afcca5`, kanan v6. Atas SDD, bawah tujuan mall lama vs Tangcity. Kamera tetap, siang, High, Chrome headless 800×480. Hitungan satu render termasuk pass tambahan, bukan rerata perjalanan.
+
+| Area | Draw calls awal / v6 | Segitiga awal / v6 |
+| --- | ---: | ---: |
+| SDD | 172 / 166 | 155.173 / 126.485 |
+| Mall | 115 / 110 | 106.277 / 79.765 |
+
+POV awal rute, Low dipaksa, DPR 0,85, Intel Iris Xe, setelah 6,5 detik, 120 interval animasi: Dewi Sartika **34,2 FPS** (29,2 ms), Cipondoh **45,8 FPS** (21,8 ms). Sampel pendek sebelumnya sempat 21,3 FPS di Dewi Sartika. Target desktop 60 FPS belum tercapai. Aset public tetap 8.964.037 byte; JS gzip naik sekitar 1,7 kB. Gambar dokumentasi tidak termasuk build.
+
+Uji kedua pusat target: tanpa tabrakan dan lolos pemeriksaan posisi parkir. Spion POV dan pergantian preset waktu diuji. Belum diuji: berkendara penuh hingga menang, HP fisik, dan stabilitas jangka panjang.
+
 ---
 
 ## Status Selesai — v2.0 (Fondasi Modular & Tema Indonesia)
