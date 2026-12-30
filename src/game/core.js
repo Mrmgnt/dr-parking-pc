@@ -1488,7 +1488,7 @@ if(window.__DRP_MODULES__ && window.__DRP_MODULES__.INDONESIA_ROUTE_MODES){
   });
 }
 var currentMode="stage";
-try{ var savedMode=localStorage.getItem("drParkingMode"); if(savedMode&&MODES[savedMode]) currentMode=savedMode; }catch(e){}
+try{ var savedMode=localStorage.getItem("drParkingMode"); if(savedMode==="cipondoh_alsut") savedMode="cipondoh_tangcity"; if(savedMode&&MODES[savedMode]) currentMode=savedMode; }catch(e){}
 
 /* parked obstacle cars (clean-room) */
 var parkedGroups=[], PARKED_COLORS=[0xb03a2e,0x2e5fa3,0x3f8f4f,0xd8d3c3,0x555c66,0xe08a1e,0x7a4a9e,0x2a9db5];
@@ -3708,8 +3708,8 @@ function updateObjective(){
   }
   else objectiveEl.textContent=mode.objective;
 }
-var modeBuilt={traffic:false,jalanraya:false,mall:false,pgc_dewi:false,cipondoh_alsut:false};
-var idRoutes={pgc_dewi:null,cipondoh_alsut:null};
+var modeBuilt={traffic:false,jalanraya:false,mall:false,pgc_dewi:false,cipondoh_tangcity:false};
+var idRoutes={pgc_dewi:null,cipondoh_tangcity:null};
 var visualUpgrades=null, extCarLights=null, postProcess=null, planarMgr=null, volumetricMgr=null;
 function ensureModeBuilt(id){
   /* geometri map berat (mall/jalan raya/lalu lintas) dibangun sekali,
@@ -3726,18 +3726,19 @@ function ensureModeBuilt(id){
       if(planarMgr) planarMgr.setActiveTag(id);
     }
   }
-  else if(id==="cipondoh_alsut"&&!modeBuilt.cipondoh_alsut){
-    modeBuilt.cipondoh_alsut=true;
+  else if(id==="cipondoh_tangcity"&&!modeBuilt.cipondoh_tangcity){
+    modeBuilt.cipondoh_tangcity=true;
     var M2=window.__DRP_MODULES__;
-    if(M2 && M2.buildCipondohAlamSutera){
-      idRoutes.cipondoh_alsut=M2.buildCipondohAlamSutera(visualUpgrades?visualUpgrades.pbr:null,{planar:planarMgr,volumetric:volumetricMgr});
-      scene.add(idRoutes.cipondoh_alsut.group);
+    if(M2 && M2.buildCipondohTangcity){
+      idRoutes.cipondoh_tangcity=M2.buildCipondohTangcity(visualUpgrades?visualUpgrades.pbr:null,{planar:planarMgr,volumetric:volumetricMgr});
+      scene.add(idRoutes.cipondoh_tangcity.group);
       if(planarMgr) planarMgr.setActiveTag(id);
     }
   }
 }
-function isIdRoute(id){ return id==="pgc_dewi"||id==="cipondoh_alsut"; }
+function isIdRoute(id){ return id==="pgc_dewi"||id==="cipondoh_tangcity"; }
 function applyMode(id){
+  if(id==="cipondoh_alsut") id="cipondoh_tangcity";
   if(!MODES[id]) id="stage";
   ensureModeBuilt(id);
   currentMode=id;
@@ -3753,7 +3754,7 @@ function applyMode(id){
   trafficGroup.visible=isTraffic;
   roadGroup.visible=isRoad;
   if(idRoutes.pgc_dewi) idRoutes.pgc_dewi.group.visible=(id==="pgc_dewi");
-  if(idRoutes.cipondoh_alsut) idRoutes.cipondoh_alsut.group.visible=(id==="cipondoh_alsut");
+  if(idRoutes.cipondoh_tangcity) idRoutes.cipondoh_tangcity.group.visible=(id==="cipondoh_tangcity");
   if(planarMgr) planarMgr.setActiveTag(id);
   ground.visible=!isRoad&&!isIndo;
   npcGroups.forEach(function(g){ g.visible=isTraffic||isRoad; });

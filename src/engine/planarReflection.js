@@ -153,7 +153,7 @@ export function createPlanarReflectionManager() {
     setActiveTag(activeMode) {
       for (const item of reflectors) {
         if (item.tag === 'stage') {
-          item.modeActive = !['mall', 'jalanraya', 'pgc_dewi', 'cipondoh_alsut'].includes(activeMode);
+          item.modeActive = !['mall', 'jalanraya', 'pgc_dewi', 'cipondoh_tangcity'].includes(activeMode);
         } else {
           item.modeActive = item.tag === activeMode;
         }

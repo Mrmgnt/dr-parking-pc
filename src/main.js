@@ -18,7 +18,7 @@ import { upgradeAllLegacyMaps } from './world/legacyMapsUpgrade.js';
 import {
   INDONESIA_ROUTE_MODES,
   buildPgcDewiSartika,
-  buildCipondohAlamSutera,
+  buildCipondohTangcity,
 } from './world/indonesiaRoutes.js';
 
 window.THREE = THREE;
@@ -37,7 +37,7 @@ window.__DRP_MODULES__ = {
   loadGlbPrototype,
   INDONESIA_ROUTE_MODES,
   buildPgcDewiSartika,
-  buildCipondohAlamSutera,
+  buildCipondohTangcity,
 };
 
 import('./game/core.js');

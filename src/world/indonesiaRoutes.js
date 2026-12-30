@@ -15,7 +15,6 @@ import {
   buildCurvedInstancedDashes,
   buildUrbanSidewalkAndForecourts,
   buildIndonesianJPO,
-  buildTollOverpassBridge,
 } from './roadRibbon.js';
 import {
   buildLayeredIndonesianRukoRow,
@@ -45,13 +44,13 @@ export function dewiSlope(x) {
   return dewiCenterZ(x + 0.5) - dewiCenterZ(x - 0.5);
 }
 
-export function alsutCenterZ(x) {
+export function tangcityCenterZ(x) {
   const t = Math.max(0, Math.min(1, (325 - x) / 735));
   const env = t * t * (3 - 2 * t);
-  return env * (19.0 * Math.sin(2.35 * Math.PI * t) - 14.0 * t);
+  return env * (14.5 * Math.sin(2.7 * Math.PI * t) - 11.0 * t);
 }
-export function alsutSlope(x) {
-  return alsutCenterZ(x + 0.5) - alsutCenterZ(x - 0.5);
+export function tangcitySlope(x) {
+  return tangcityCenterZ(x + 0.5) - tangcityCenterZ(x - 0.5);
 }
 
 function curvePoint(x, latOffset, centerZFn) {
@@ -156,38 +155,7 @@ function buildBellmouthTransition(x0, x1, segs, centerZFn, wStart, wEnd, materia
   return mesh;
 }
 
-function buildProminenceSkyscraper() {
-  const grp = new THREE.Group();
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x1d3954,
-    roughness: 0.08,
-    metalness: 0.65,
-    clearcoat: 1.0,
-    envMapIntensity: 1.5,
-    emissive: 0x244260,
-    emissiveIntensity: 0.12,
-  });
-  registerDynamicEmissive(glassMat, 0.95);
-  const finMat = new THREE.MeshStandardMaterial({ color: 0xd0d7df, roughness: 0.45, metalness: 0.5 });
-
-  const podium = new THREE.Mesh(new THREE.BoxGeometry(28, 7.5, 18), finMat);
-  podium.position.y = 3.75; podium.castShadow = true;
-  const tower = new THREE.Mesh(new THREE.BoxGeometry(21, 44, 15), glassMat);
-  tower.position.set(0, 26, -1); tower.castShadow = true;
-  const crown = new THREE.Mesh(
-    new THREE.BoxGeometry(14, 1.8, 0.3),
-    new THREE.MeshStandardMaterial({
-      map: makeSignTexture(['THE PROMINENCE', 'ALAM SUTERA OFFICE TOWER'], '#0d2b4d', '#ffffff', 512, 112),
-      emissive: 0x1e4d82,
-      emissiveIntensity: 0.6,
-    })
-  );
-  crown.position.set(0, 47.2, 6.65);
-  grp.add(podium, tower, crown);
-  return grp;
-}
-
-function buildMallAlamSuteraAtrium() {
+function buildMallTangcityAtrium() {
   const grp = new THREE.Group();
   const travertine = new THREE.MeshStandardMaterial({ color: 0xdcd2c0, roughness: 0.72 });
   const atriumGlass = new THREE.MeshPhysicalMaterial({
@@ -222,13 +190,22 @@ function buildMallAlamSuteraAtrium() {
   const sign = new THREE.Mesh(
     new THREE.BoxGeometry(22, 2.5, 0.32),
     new THREE.MeshStandardMaterial({
-      map: makeSignTexture(['MALL @ ALAM SUTERA', 'GRAND ATRIUM · LOBBY & PARKIR UTAMA'], '#163c6e', '#ffdf9e', 512, 128),
+      map: makeSignTexture(['TANGCITY MALL', 'CIKOKOL · LOBBY & PARKIR UTAMA'], '#163c6e', '#ffdf9e', 512, 128),
       emissive: 0x1d4b8a,
       emissiveIntensity: 0.55,
     })
   );
   sign.position.set(0, 16.4, 0.4);
-  grp.add(wingL, wingR, atrium, canopy, sign);
+  const wing = glazedFront(18, 17, 4, 8, '#ab5137');
+  wing.position.set(-17, 8.5, 0.04);
+  const other = wing.clone();
+  other.position.x = 17;
+  const lobby = glazedFront(17, 14.8, 4, 9, '#285064');
+  lobby.position.set(0, 7.4, 0.33);
+  const entry = new THREE.Mesh(new THREE.PlaneGeometry(13, 1.2),
+    new THREE.MeshStandardMaterial({ map: makeSignTexture(['P   TANGCITY MALL   |   LOBI'], '#193d50', '#ffedbc', 512, 68) }));
+  entry.position.set(0, 5.14, 5);
+  grp.add(wingL, wingR, atrium, canopy, sign, wing, other, lobby, entry);
   return grp;
 }
 
@@ -452,8 +429,8 @@ function buildWarungKelapaCipondoh() {
 
 const startDewiX = -352;
 const startDewiYaw = -Math.PI / 2 - Math.atan2(dewiSlope(startDewiX), 1.0);
-const startAlsutX = -386;
-const startAlsutYaw = -Math.PI / 2 - Math.atan2(alsutSlope(startAlsutX), 1.0);
+const startTangcityX = -386;
+const startTangcityYaw = -Math.PI / 2 - Math.atan2(tangcitySlope(startTangcityX), 1.0);
 
 export const INDONESIA_ROUTE_MODES = {
   pgc_dewi: {
@@ -474,10 +451,10 @@ export const INDONESIA_ROUTE_MODES = {
     objective: 'Keluar PGC Cililitan & Skybridge TransJakarta, ikuti lengkungan Jl. Dewi Sartika (SPBU Pertamina, JPO, ruko Indomaret/Padang, RSUD Budhi Asih), lalu belok kiri masuk gerbang "← SDD" No. 262.',
   },
 
-  cipondoh_alsut: {
-    label: 'CIPONDOH → ALSUT',
-    title: 'Cipondoh Makmur → KH Hasyim Ashari → Tol Kunciran → Mall @ Alam Sutera',
-    start: { x: startAlsutX, z: alsutCenterZ(startAlsutX) - 2.0, a: startAlsutYaw },
+  cipondoh_tangcity: {
+    label: 'CIPONDOH → TANGCITY',
+    title: 'Cipondoh Makmur → KH Hasyim Ashari → Cikokol → Tangcity Mall',
+    start: { x: startTangcityX, z: tangcityCenterZ(startTangcityX) - 2.0, a: startTangcityYaw },
     target: { x: 368, z: -17.5, w: 3.4, l: 5.8, a: 0, angleTol: 8, allowReverse: true },
     parked: [
       { x: 360.2, z: -17.5, a: 0 },
@@ -489,7 +466,7 @@ export const INDONESIA_ROUTE_MODES = {
       { x: 366.1, z: -17.5, len: 5.8, a: 0 },
       { x: 369.9, z: -17.5, len: 5.8, a: 0 },
     ],
-    objective: 'Keluar gang Cipondoh Makmur (Agen Kelapa Muda), lewati ruko Jl. KH Hasyim Ashari & kolong Overpass Tol Kunciran, susuri IKEA, BINUS & The Prominence, lalu parkir di Mall @ Alam Sutera.',
+    objective: 'Keluar gang Cipondoh Makmur, ikuti Jl. KH Hasyim Ashari menuju Cikokol, lalu masuk parkir Tangcity Mall.',
   },
 };
 
@@ -812,13 +789,13 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
   };
 }
 
-export function buildCipondohAlamSutera(pbr, managers = {}) {
+export function buildCipondohTangcity(pbr, managers = {}) {
   const grp = new THREE.Group();
   grp.visible = false;
   const streamer = createChunkStreamer(140, 360, 130);
 
-  const ALSUT_LEFT_DRIVEWAYS = [
-    [348, 388], // Mall @ Alam Sutera Main Atrium Parking Driveway!
+  const TANGCITY_LEFT_DRIVEWAYS = [
+    [348, 388], // Tangcity Mall Main Atrium Parking Driveway!
   ];
 
   const grassMat = new THREE.MeshStandardMaterial({
@@ -833,7 +810,7 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
   bigGround.receiveShadow = true;
   grp.add(bigGround);
 
-  buildDistantUrbanSkyline(grp, -395, 405, alsutCenterZ);
+  buildDistantUrbanSkyline(grp, -395, 405, tangcityCenterZ);
 
   // ---- ZONE 1: Curved Gang Perumahan Cipondoh Makmur + Flared Bellmouth Exit (-402 .. -204) ----
   const concMat = new THREE.MeshStandardMaterial({
@@ -842,25 +819,25 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
     roughness: 0.90,
   });
   const alleyMesh = new THREE.Mesh(
-    buildCurvedRibbonGeometry(-402, -220, 56, alsutCenterZ, 0, 9.6, 5.0, 0.008, 2),
+    buildCurvedRibbonGeometry(-402, -220, 56, tangcityCenterZ, 0, 9.6, 5.0, 0.008, 2),
     concMat
   );
   alleyMesh.receiveShadow = true;
   alleyMesh.layers.enable(3);
-  const bellmouth = buildBellmouthTransition(-221, -203, 14, alsutCenterZ, 9.6, 21.2, concMat);
+  const bellmouth = buildBellmouthTransition(-221, -203, 14, tangcityCenterZ, 9.6, 21.2, concMat);
   bellmouth.layers.enable(3);
   const alleyShouldersL = new THREE.Mesh(
-    buildCurvedRibbonGeometry(-402, -210, 56, alsutCenterZ, -10.8, 13.0, 6.5, 0.03, 2),
+    buildCurvedRibbonGeometry(-402, -210, 56, tangcityCenterZ, -10.8, 13.0, 6.5, 0.03, 2),
     concMat
   );
   const alleyShouldersR = new THREE.Mesh(
-    buildCurvedRibbonGeometry(-402, -210, 56, alsutCenterZ, 10.8, 13.0, 6.5, 0.03, 2),
+    buildCurvedRibbonGeometry(-402, -210, 56, tangcityCenterZ, 10.8, 13.0, 6.5, 0.03, 2),
     concMat
   );
   grp.add(alleyMesh, bellmouth, alleyShouldersL, alleyShouldersR);
 
   // White Stop Line at Alley Mouth (-212)
-  const stopPt = curvePoint(-212, -2.4, alsutCenterZ);
+  const stopPt = curvePoint(-212, -2.4, tangcityCenterZ);
   const stopLine = new THREE.Mesh(
     new THREE.PlaneGeometry(0.45, 4.2),
     new THREE.MeshBasicMaterial({ color: 0xf2f5f8 })
@@ -883,37 +860,37 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
   );
   gpBeam.position.set(0, 4.5, 0);
   gapura.add(gpL, gpR, gpBeam);
-  placeOnCurve(gapura, -218, 0, alsutCenterZ, false);
+  placeOnCurve(gapura, -218, 0, tangcityCenterZ, false);
   streamer.getChunk(-218).add(gapura);
 
   // Warung "AHA Agen Kelapa Muda & Ijo" + Curvature-Safe Single-Mesh Baked Houses!
   const warung1 = buildWarungKelapaCipondoh();
-  placeOnCurve(warung1, -352, -6.6, alsutCenterZ);
+  placeOnCurve(warung1, -352, -6.6, tangcityCenterZ);
   streamer.getChunk(-352).add(warung1);
 
   const alleyTrees = [];
-  const houseXsL = sampleCurvatureSafeXs(-392, -228, -8.5, alsutCenterZ, 15.8, [[-364, -340]]);
+  const houseXsL = sampleCurvatureSafeXs(-392, -228, -8.5, tangcityCenterZ, 15.8, [[-364, -340]]);
   houseXsL.forEach((hx, i) => {
     const hL = buildIndonesianResidentialHouse({ width: 11.8, depth: 8.8, twoStory: i % 3 === 0, seed: hx + 500 });
-    placeOnCurve(hL, hx, -8.5, alsutCenterZ);
+    placeOnCurve(hL, hx, -8.5, tangcityCenterZ);
     streamer.getChunk(hx).add(hL);
-    const tp = curvePoint(hx + 5, -6.1, alsutCenterZ);
+    const tp = curvePoint(hx + 5, -6.1, tangcityCenterZ);
     alleyTrees.push({ x: tp.x, y: 0.05, z: tp.z, scale: 0.86 });
   });
 
-  const houseXsR = sampleCurvatureSafeXs(-390, -228, 8.5, alsutCenterZ, 15.8, []);
+  const houseXsR = sampleCurvatureSafeXs(-390, -228, 8.5, tangcityCenterZ, 15.8, []);
   houseXsR.forEach((hx, i) => {
     const hR = buildIndonesianResidentialHouse({ width: 11.8, depth: 8.8, twoStory: (i + 1) % 3 === 0, seed: hx + 900 });
-    placeOnCurve(hR, hx, 8.5, alsutCenterZ);
+    placeOnCurve(hR, hx, 8.5, tangcityCenterZ);
     streamer.getChunk(hx).add(hR);
   });
 
   // Curve-locked overhead utility poles along Gang Cipondoh Makmur!
   const alleyPoleXs = [];
   for (let px = -392; px <= -222; px += 24) alleyPoleXs.push(px);
-  buildInstancedUtilityPolesAndCables(grp, alleyPoleXs, -4.9, alsutCenterZ, []);
+  buildInstancedUtilityPolesAndCables(grp, alleyPoleXs, -4.9, tangcityCenterZ, []);
 
-  // ---- ZONE 2 & 4: Gutter-AO Arterial Jl. KH Hasyim Ashari -> Boulevard Jalur Sutera Barat ----
+  // ---- ZONE 2 & 4: Gutter-AO Arterial Jl. KH Hasyim Ashari -> Boulevard Cikokol ----
   const aspMat = new THREE.MeshStandardMaterial({
     map: pbr?.corridorRoadMap || pbr?.asphaltMap || null,
     normalMap: pbr?.corridorRoadNormal || pbr?.asphaltNormal || null,
@@ -922,40 +899,40 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
     roughness: 0.84,
   });
   const blvdMesh = new THREE.Mesh(
-    buildCurvedRibbonGeometry(-206, 408, 165, alsutCenterZ, 0, 21.2, 8.0, 0.005, 1),
+    buildCurvedRibbonGeometry(-206, 408, 165, tangcityCenterZ, 0, 21.2, 8.0, 0.005, 1),
     aspMat
   );
   blvdMesh.receiveShadow = true;
   blvdMesh.layers.enable(3);
   grp.add(blvdMesh);
 
-  // Split Urban Tactile Sidewalks + Forecourts (cleanly open at Mall @ Alam Sutera parking plaza!)
+  // Split Urban Tactile Sidewalks + Forecourts (cleanly open at Tangcity Mall parking plaza!)
   buildUrbanSidewalkAndForecourts({
     parent: grp,
     x0: -204,
     x1: 405,
     segs: 160,
-    centerZFn: alsutCenterZ,
+    centerZFn: tangcityCenterZ,
     curbLat: 10.6,
-    leftGaps: ALSUT_LEFT_DRIVEWAYS,
+    leftGaps: TANGCITY_LEFT_DRIVEWAYS,
     pbr,
   });
   buildRoadsideStreetClutter({
     parent: grp,
     x0: -198,
     x1: 398,
-    centerZFn: alsutCenterZ,
+    centerZFn: tangcityCenterZ,
     curbLat: 10.6,
-    leftGaps: ALSUT_LEFT_DRIVEWAYS,
+    leftGaps: TANGCITY_LEFT_DRIVEWAYS,
     withMedianHedge: true,
   });
 
   const pinangPoles = [];
   for (let px = -198; px <= -52; px += 28) pinangPoles.push(px);
-  buildInstancedUtilityPolesAndCables(grp, pinangPoles, -13.6, alsutCenterZ, []);
+  buildInstancedUtilityPolesAndCables(grp, pinangPoles, -13.6, tangcityCenterZ, []);
 
   const blvdDashes = buildCurvedInstancedDashes({
-    x0: -202, x1: 402, centerZFn: alsutCenterZ, latOffsets: [-5.2, 5.2],
+    x0: -202, x1: 402, centerZFn: tangcityCenterZ, latOffsets: [-5.2, 5.2],
   });
   if (blvdDashes) { blvdDashes.layers.enable(3); grp.add(blvdDashes); }
 
@@ -964,121 +941,115 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
     normalMap: pbr?.kanstinNormal || null,
     roughness: 0.82,
   });
-  const alsutMedian = buildCurvedInstancedCurb({
-    x0: -196, x1: 402, centerZFn: alsutCenterZ, latOffset: 0,
+  const tangcityMedian = buildCurvedInstancedCurb({
+    x0: -196, x1: 402, centerZFn: tangcityCenterZ, latOffset: 0,
     curbWidth: 1.3, gaps: [[-48, -24], [148, 172]], material: kanstinMat,
   });
-  const alsutLeftCurb = buildCurvedInstancedCurb({
-    x0: -202, x1: 402, centerZFn: alsutCenterZ, latOffset: -10.6,
-    curbWidth: 1.15, gaps: ALSUT_LEFT_DRIVEWAYS, material: kanstinMat,
+  const tangcityLeftCurb = buildCurvedInstancedCurb({
+    x0: -202, x1: 402, centerZFn: tangcityCenterZ, latOffset: -10.6,
+    curbWidth: 1.15, gaps: TANGCITY_LEFT_DRIVEWAYS, material: kanstinMat,
   });
-  const alsutRightCurb = buildCurvedInstancedCurb({
-    x0: -202, x1: 402, centerZFn: alsutCenterZ, latOffset: 10.6,
+  const tangcityRightCurb = buildCurvedInstancedCurb({
+    x0: -202, x1: 402, centerZFn: tangcityCenterZ, latOffset: 10.6,
     curbWidth: 1.15, material: kanstinMat,
   });
-  if (alsutMedian) { alsutMedian.layers.enable(3); grp.add(alsutMedian); }
-  if (alsutLeftCurb) { alsutLeftCurb.layers.enable(3); grp.add(alsutLeftCurb); }
-  if (alsutRightCurb) { alsutRightCurb.layers.enable(3); grp.add(alsutRightCurb); }
+  if (tangcityMedian) { tangcityMedian.layers.enable(3); grp.add(tangcityMedian); }
+  if (tangcityLeftCurb) { tangcityLeftCurb.layers.enable(3); grp.add(tangcityLeftCurb); }
+  if (tangcityRightCurb) { tangcityRightCurb.layers.enable(3); grp.add(tangcityRightCurb); }
 
   // Curvature-safe 2-bay Baked Ruko Rows along Jl. KH Hasyim Ashari / Pinang (-192 .. -58)
-  const alsutBikes = [];
-  const pinangXsL = sampleCurvatureSafeXs(-192, -62, -18.2, alsutCenterZ, 20.5, []);
+  const tangcityBikes = [];
+  const pinangXsL = sampleCurvatureSafeXs(-192, -62, -18.2, tangcityCenterZ, 20.5, []);
   pinangXsL.forEach((rx, idx) => {
     const rL = buildLayeredIndonesianRukoRow({
       url: idx % 2 === 0 ? './textures/landmarks/ruko_kuliner_padang.jpg' : './textures/refs/ruko_dewisartika.jpg',
       width: 18.8, height: 10.5, seed: idx + 50,
     });
-    placeOnCurve(rL, rx, -18.2, alsutCenterZ);
+    placeOnCurve(rL, rx, -18.2, tangcityCenterZ);
     streamer.getChunk(rx).add(rL);
     for (let b = -1; b <= 1; b++) {
-      const bp = curvePoint(rx + b * 2.2, -14.8, alsutCenterZ);
-      alsutBikes.push({ x: bp.x, y: 0.05, z: bp.z, ry: bp.roadYaw + 0.25 });
+      const bp = curvePoint(rx + b * 2.2, -14.8, tangcityCenterZ);
+      tangcityBikes.push({ x: bp.x, y: 0.05, z: bp.z, ry: bp.roadYaw + 0.25 });
     }
   });
-  const pinangXsR = sampleCurvatureSafeXs(-192, -62, 18.2, alsutCenterZ, 20.5, []);
+  const pinangXsR = sampleCurvatureSafeXs(-192, -62, 18.2, tangcityCenterZ, 20.5, []);
   pinangXsR.forEach((rx, idx) => {
     const rR = buildLayeredIndonesianRukoRow({
       url: idx % 2 === 0 ? './textures/refs/ruko_dewisartika.jpg' : './textures/landmarks/ruko_kuliner_padang.jpg',
       width: 18.8, height: 10.2, seed: idx + 70,
     });
-    placeOnCurve(rR, rx, 18.2, alsutCenterZ);
+    placeOnCurve(rR, rx, 18.2, tangcityCenterZ);
     streamer.getChunk(rx).add(rR);
   });
 
-  // ---- ZONE 3: 3D Overpass Tol Jakarta-Tangerang / Kunciran (x = -35) ----
-  const tollBridge = buildTollOverpassBridge(-35, alsutCenterZ(-35), 26);
-  tollBridge.rotation.y = -Math.atan2(alsutSlope(-35), 1.0);
-  streamer.getChunk(-35).add(tollBridge);
-
-  // ---- ZONE 4: Alam Sutera Iconic Landmarks (IKEA, BINUS, The Prominence + Commercial Frontage) ----
-  const ikea = createPhotoReliefFacade({
-    url: './textures/landmarks/ikea_alsut.jpg',
-    width: 50, height: 17.5, depth: 18, relief: 0.58, bodyColor: 0x0058a3,
-  });
-  placeOnCurve(ikea, 42, -18.8, alsutCenterZ);
-  streamer.getChunk(42).add(ikea);
-
-  const binus = createPhotoReliefFacade({
-    url: './textures/landmarks/binus_alsut.jpg',
-    width: 46, height: 22, depth: 15, relief: 0.72, bodyColor: 0xd0d6de,
-  });
-  placeOnCurve(binus, 138, 19.2, alsutCenterZ);
-  streamer.getChunk(138).add(binus);
-
-  const prominence = buildProminenceSkyscraper();
-  placeOnCurve(prominence, 236, -22.5, alsutCenterZ);
-  streamer.getChunk(236).add(prominence);
-
-  const commLeftXs = sampleCurvatureSafeXs(92, 330, -19.0, alsutCenterZ, 21.5, [[210, 265]]);
-  commLeftXs.forEach((cx, i) => {
-    const cL = buildLayeredIndonesianRukoRow({ url: './textures/landmarks/binus_alsut.jpg', width: 19.5, height: 14.0, seed: 90 + i });
-    placeOnCurve(cL, cx, -19.0, alsutCenterZ);
-    streamer.getChunk(cx).add(cL);
-  });
-  const commRightXs = sampleCurvatureSafeXs(-5, 380, 19.0, alsutCenterZ, 21.5, [[105, 172]]);
-  commRightXs.forEach((cx, i) => {
-    const cR = buildLayeredIndonesianRukoRow({ url: './textures/landmarks/binus_alsut.jpg', width: 19.5, height: 13.8, seed: 120 + i });
-    placeOnCurve(cR, cx, 19.0, alsutCenterZ);
-    streamer.getChunk(cx).add(cR);
-  });
+  // Compressed Cikokol shopping corridor. Keep median crossings clear.
+  for (const side of [-1, 1]) {
+    const shops = sampleCurvatureSafeXs(-37, side < 0 ? 321 : 384, side * 19,
+      tangcityCenterZ, 22, [[-48, -24], [135, 185]]);
+    shops.forEach((x, i) => {
+      const row = buildLayeredIndonesianRukoRow({
+        url: i % 2 ? './textures/refs/ruko_dewisartika.jpg' : './textures/landmarks/ruko_kuliner_padang.jpg',
+        width: 19, height: 9.2 + (i % 3) * 1.4, seed: 90 + i + side * 21,
+      });
+      placeOnCurve(row, x, side * 19, tangcityCenterZ);
+      streamer.getChunk(x).add(row);
+    });
+  }
+  for (const [x, lines] of [[-32, ['CIKOKOL', 'TANGERANG KOTA']], [158, ['TANGCITY MALL', 'PARKIR KIRI']], [330, ['P  MASUK', 'TANGCITY MALL']]]) {
+    const sign = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 4, 6),
+      new THREE.MeshStandardMaterial({ color: 0x767e84 }));
+    pole.position.y = 2;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 1.65),
+      new THREE.MeshStandardMaterial({ map: makeSignTexture(lines, '#14543e', '#ffffff', 320, 120) }));
+    board.rotation.y = -Math.PI / 2;
+    board.position.set(0, 4, 1.6);
+    sign.add(pole, board);
+    placeOnCurve(sign, x, -11.8, tangcityCenterZ);
+    streamer.getChunk(x).add(sign);
+  }
 
   // Global Instanced Royal Palms + Tropical Alley Trees (only 4 draw calls total!)
   const palmItems = [];
-  const alsutCones = [];
+  const tangcityCones = [];
   for (let px = -12; px <= 338; px += 20) {
-    if (Math.abs(px - 160) > 15) {
-      const pm = curvePoint(px, 0, alsutCenterZ);
+    if (Math.abs(px - 160) > 15 && Math.abs(px + 36) > 12) {
+      const pm = curvePoint(px, 0, tangcityCenterZ);
       palmItems.push({ x: pm.x, y: 0.25, z: pm.z, scale: 1.22 });
     }
-    const pL = curvePoint(px + 6, -12.8, alsutCenterZ);
-    const pR = curvePoint(px + 6, 12.8, alsutCenterZ);
+    const pL = curvePoint(px + 6, -12.8, tangcityCenterZ);
+    const pR = curvePoint(px + 6, 12.8, tangcityCenterZ);
     palmItems.push({ x: pL.x, y: 0.14, z: pL.z, scale: 1.12 });
     palmItems.push({ x: pR.x, y: 0.14, z: pR.z, scale: 1.12 });
 
-    const cL = curvePoint(px, -9.8, alsutCenterZ);
-    const cR = curvePoint(px, 9.8, alsutCenterZ);
-    alsutCones.push({ x: cL.x, y: 6.4, z: cL.z, radius: 3.4, height: 6.4 });
-    alsutCones.push({ x: cR.x, y: 6.4, z: cR.z, radius: 3.4, height: 6.4 });
+    const cL = curvePoint(px, -9.8, tangcityCenterZ);
+    const cR = curvePoint(px, 9.8, tangcityCenterZ);
+    tangcityCones.push({ x: cL.x, y: 6.4, z: cL.z, radius: 3.4, height: 6.4 });
+    tangcityCones.push({ x: cR.x, y: 6.4, z: cR.z, radius: 3.4, height: 6.4 });
   }
   buildGlobalInstancedTropicalTrees(grp, alleyTrees);
   buildGlobalInstancedPalmTrees(grp, palmItems);
 
   if (managers.volumetric) {
-    const cones = managers.volumetric.createInstancedStreetCones(alsutCones, { color: 0xffe4ad, maxOpacity: 0.28 });
+    const cones = managers.volumetric.createInstancedStreetCones(tangcityCones, { color: 0xffe4ad, maxOpacity: 0.28 });
     if (cones) grp.add(cones);
   }
 
-  // Curved Ribbon Planar Reflector locked inside Jalur Sutera Barat asphalt!
+  // Curved Ribbon Planar Reflector locked inside Cikokol asphalt!
   if (managers.planar) {
     managers.planar.addReflectorPlane({
-      customGeometry: buildCurvedReflectorXYGeometry(-195, 395, 130, alsutCenterZ, 20.0),
+      customGeometry: buildCurvedReflectorXYGeometry(-195, 395, 130, tangcityCenterZ, 20.0),
       x: 0, y: 0.017, z: 0,
-      coverage: 0.38, opacity: 0.43, parent: grp, tag: 'cipondoh_alsut',
+      coverage: 0.38, opacity: 0.43, parent: grp, tag: 'cipondoh_tangcity',
     });
   }
 
-  // ---- ZONE 5: Mall @ Alam Sutera Flush Parking Courtyard (y=0.008 so target box is 100% clear!) ----
-  const mallLot = new THREE.Mesh(new THREE.PlaneGeometry(46, 18), aspMat);
+  // ---- ZONE 5: Tangcity Mall Flush Parking Courtyard (y=0.008 so target box is 100% clear!) ----
+  const lotMat = new THREE.MeshStandardMaterial({
+    map: pbr?.asphaltMap || null, normalMap: pbr?.asphaltNormal || null,
+    normalScale: new THREE.Vector2(0.16, 0.16), roughness: 0.86,
+  });
+  const mallLot = new THREE.Mesh(new THREE.PlaneGeometry(46, 18), lotMat);
   mallLot.rotation.x = -Math.PI / 2;
   mallLot.position.set(368, 0.008, -16.8);
   mallLot.receiveShadow = true;
@@ -1086,11 +1057,11 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
   grp.add(mallLot, createWheelStopper(368, 0, -20.8, 0));
 
   for (let mb = 0; mb < 6; mb++) {
-    alsutBikes.push({ x: 350 + mb * 1.15, y: 0.02, z: -14.2, ry: 0.2 });
+    tangcityBikes.push({ x: 350 + mb * 1.15, y: 0.02, z: -14.2, ry: 0.2 });
   }
-  buildGlobalInstancedParkedScooters(grp, alsutBikes);
+  buildGlobalInstancedParkedScooters(grp, tangcityBikes);
 
-  const mallAtrium = buildMallAlamSuteraAtrium();
+  const mallAtrium = buildMallTangcityAtrium();
   mallAtrium.position.set(368, 0, -24.5);
   streamer.getChunk(368).add(mallAtrium);
 
@@ -1121,8 +1092,8 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
     minX: -200,
     maxX: 402,
     lanes: eastLanes,
-    roadCenterZ: alsutCenterZ,
-    roadSlope: alsutSlope,
+    roadCenterZ: tangcityCenterZ,
+    roadSlope: tangcitySlope,
     ngetemZones: [
       { x: -125, dir: 1, duration: 4.5 },
       { x: 160, slowdown: true, radius: 24, maxV: 6.2 },
@@ -1145,7 +1116,7 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
         const px = outline[i][0];
         const pz = outline[i][1];
         if (px < -398 || px > 404) return 'ujung jalan';
-        const plat = pz - alsutCenterZ(px);
+        const plat = pz - tangcityCenterZ(px);
         if (px < -220) {
           if (Math.abs(plat) > 4.55) return 'pagar rumah gang Cipondoh';
         } else if (px < -204) {
@@ -1158,7 +1129,9 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
           const inUturn = (px > -48 && px < -24) || (px > 148 && px < 172);
           if (!inUturn && Math.abs(plat) < 0.62) return 'median boulevard';
           if (px >= 348 && px <= 388) {
-            if (plat < -22.6) return 'fasad Mall @ Alam Sutera';
+            if (Math.abs(Math.abs(px - 368) - 8.5) < 0.36 && Math.abs(pz + 20.3) < 0.36) return 'pilar lobi';
+            if (px >= 349.6 && px <= 356.3 && Math.abs(pz + 14.2) < 1) return 'parkir motor';
+            if (plat < -22.6) return 'fasad Tangcity Mall';
           } else if (plat < -10.0) {
             return 'trotoar kiri';
           }
@@ -1170,9 +1143,9 @@ export function buildCipondohAlamSutera(pbr, managers = {}) {
       const out = [];
       for (const ag of idmSim.agents) {
         if (Math.abs(ag.x - px) > 9) continue;
-        const az = alsutCenterZ(ag.x) + ag.latOffset;
+        const az = tangcityCenterZ(ag.x) + ag.latOffset;
         if (Math.abs(az - pz) > 6) continue;
-        const yaw = (ag.dir > 0 ? -Math.PI / 2 : Math.PI / 2) - Math.atan2(alsutSlope(ag.x), 1.0);
+        const yaw = (ag.dir > 0 ? -Math.PI / 2 : Math.PI / 2) - Math.atan2(tangcitySlope(ag.x), 1.0);
         out.push({
           x: ag.x,
           z: az,
