@@ -201,11 +201,18 @@ function buildMallTangcityAtrium() {
   wing.position.set(-17, 8.5, 0.04);
   const other = wing.clone();
   other.position.x = 17;
-  const lobby = glazedFront(17, 14.8, 4, 9, '#285064');
+  const lobby = glazedFront(17, 14.8, 4, 9, '#285064', true);
   lobby.position.set(0, 7.4, 0.33);
   const entry = new THREE.Mesh(new THREE.PlaneGeometry(13, 1.2),
     new THREE.MeshStandardMaterial({ map: makeSignTexture(['P   TANGCITY MALL   |   LOBI'], '#193d50', '#ffedbc', 512, 68) }));
   entry.position.set(0, 5.14, 5);
+  const fins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 9.8, 0.55),
+    new THREE.MeshStandardMaterial({ color: 0xc98446, roughness: 0.48 }), 24);
+  for (let i = 0; i < fins.count; i++) {
+    const side = i < 12 ? -1 : 1;
+    fins.setMatrixAt(i, new THREE.Matrix4().makeTranslation(side * (6 + (i % 12) * 0.55), 10.4, 0.43));
+  }
+  grp.add(fins);
   const shade = createContactShadow(49, 10, 0.016);
   grp.add(wingL, wingR, atrium, canopy, sign, wing, other, lobby, entry, shade);
   return grp;
@@ -284,7 +291,7 @@ function buildPertaminaStation(pbr) {
 }
 
 // One baked facade per building, including recessed frames and contact shading.
-function glazedFront(width, height, floors, bays, trim) {
+function glazedFront(width, height, floors, bays, trim, lobby = false) {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 256;
@@ -310,6 +317,28 @@ function glazedFront(width, height, floors, bays, trim) {
       ctx.fillRect(i*w+4, y+h*0.24, w/2-4, h*0.66);
       ctx.fillStyle = '#bcc6c7';
       ctx.fillRect(i*w+w/2, y+h*0.22, 1.5, h*0.71);
+    }
+  }
+  if (lobby) {
+    // Bake shop lighting, sliding doors and safety strips into the lowest floor.
+    ctx.fillStyle = '#1e303a';
+    ctx.fillRect(0, 186, 512, 70);
+    const interior = ctx.createLinearGradient(0, 190, 0, 256);
+    interior.addColorStop(0, '#334d53');
+    interior.addColorStop(0.42, '#af9068');
+    interior.addColorStop(0.8, '#4a4140');
+    interior.addColorStop(1, '#99836e');
+    for (let i = 0; i < 16; i++) {
+      const x = i * 32;
+      ctx.fillStyle = interior;
+      ctx.fillRect(x + 1, 191, 29, 64);
+      ctx.fillStyle = '#fff2c7';
+      ctx.fillRect(x + 5, 197, 21, 2);
+      ctx.fillStyle = '#d7ecf5a0';
+      ctx.fillRect(x + 1, 228, 29, 2);
+      ctx.fillRect(x + 1, 232, 29, 1);
+      ctx.fillStyle = '#bac7c9';
+      ctx.fillRect(x, 191, 1, 64);
     }
   }
   const map = new THREE.CanvasTexture(c);
@@ -346,6 +375,12 @@ function buildSddGateDestination(x, z, pbr) {
   const nameplate = new THREE.Mesh(new THREE.PlaneGeometry(11, 1.05),
     new THREE.MeshStandardMaterial({ map: makeSignTexture(['PT SWADHARMA DUTA DATA'], '#193859', '#ffffff', 512, 64) }));
   nameplate.position.set(0, 4.12, -10.46);
+  const fence = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 2.05, 0.09), canopy.material, 44);
+  for (let i = 0; i < fence.count; i++) {
+    const side = i < 22 ? -1 : 1;
+    fence.setMatrixAt(i, new THREE.Matrix4().makeTranslation(side * 14.35, 1.03, -13.8 + (i % 22) * 0.56));
+  }
+  grp.add(fence);
   const shade = createContactShadow(35, 7, 0.016);
   shade.position.z = -14;
   grp.add(office, windows, canopy, nameplate, shade);
@@ -763,6 +798,7 @@ export function buildPgcDewiSartika(pbr, managers = {}) {
         const inUturn = (px > -134 && px < -112) || (px > 122 && px < 144);
         if (!inUturn && Math.abs(plat) < 0.42) return 'median kanstin';
         if (px >= 325 && px <= 359) {
+          if (plat < -14.4 && Math.abs(px - 342) >= 14.25) return 'pagar kantor';
           if (plat < -22.2) return 'gedung PT Swadharma Duta Data';
         } else if (px >= -184 && px <= -146) {
           if (plat < -21.5) return 'area SPBU Pertamina';

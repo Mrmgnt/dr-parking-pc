@@ -207,6 +207,11 @@ export function createPostProcessPipeline({ renderer, scene, camera, onPresetCha
   }
 
   function setSize(width, height, pixelRatio) {
+    // Low renders directly: release full-size off-screen targets while inactive.
+    if (currentTier === 2) {
+      composer.setSize(32, 32);
+      return;
+    }
     composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
     const w = Math.max(1, Math.round(width * pixelRatio));

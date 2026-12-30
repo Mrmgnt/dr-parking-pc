@@ -932,10 +932,12 @@ function renderNextMirror(){
     renderMirror(mirrors[2]);
     return;
   }
-  var activeSideIdx=(turnSignal&&turnSignal.side<0)?0:((turnSignal&&turnSignal.side>0)?2:(wheelAngleDeg<-15?0:(wheelAngleDeg>15?2:(mirrorCursor%2===0?0:2))));
-  renderMirror(mirrors[1]);
-  renderMirror(mirrors[activeSideIdx]);
-  mirrorCursor++;
+  // One pass per Low frame. Never starve the opposite mirror during long turns.
+  var slot=mirrorCursor++%4;
+  var side=turnSignal.side || (Math.abs(wheelAngleDeg)>15?Math.sign(wheelAngleDeg):0);
+  var priority=side<0?0:(side>0?2:1);
+  var index=slot%2===0?priority:(slot===1?(priority+1)%3:(priority+2)%3);
+  renderMirror(mirrors[index]);
 }
 /* indikator sein di dashboard (panah hijau berkedip).
    depthTest mati + renderOrder tinggi di mesh-nya (lihat buildCockpit):
@@ -3716,7 +3718,7 @@ function applyMode(id){
   TARGET={x:mode.target.x,z:mode.target.z,w:mode.target.w,l:mode.target.l,a:mode.target.a,
     angleTol:mode.target.angleTol,allowReverse:mode.target.allowReverse,y:mode.target.y||0};
   ARENA=isMall?{x:34,z:25}:(isRoad?{x:340,z:80}:(isIndo?{x:460,z:65}:{x:17,z:11}));
-  scene.fog.near=(isRoad||isIndo)?80:70; scene.fog.far=(isRoad||isIndo)?245:150;
+  scene.fog.near=(isRoad||isIndo)?80:70; scene.fog.far=isIndo?[245,210,180][qualityTier]:(isRoad?245:150);
   mallGroup.visible=isMall;
   trafficGroup.visible=isTraffic;
   roadGroup.visible=isRoad;
@@ -4676,6 +4678,7 @@ var QUALITY=[
 function applyQualityTier(tier){
   qualityTier=Math.max(0,Math.min(2,tier));
   var q=QUALITY[qualityTier];
+  if(isIdRoute(currentMode)) scene.fog.far=[245,210,180][qualityTier];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,q.pr));
   renderer.setSize(window.innerWidth,window.innerHeight);
   renderer.shadowMap.enabled=qualityTier<2;
@@ -4712,7 +4715,7 @@ function frame(now){
     renderer.info.reset();
     var rawDt=(now-lastT)/1000;
     if(rawDt>0 && rawDt<1 && (state==="play"||state==="countdown")){
-      frameMsEMA=frameMsEMA*0.95+rawDt*50;
+      frameMsEMA+=(rawDt*1000-frameMsEMA)*0.05;
       fpsEMA=1000/frameMsEMA;
     }
     var dt=Math.min(0.1,Math.max(0,rawDt)); lastT=now;

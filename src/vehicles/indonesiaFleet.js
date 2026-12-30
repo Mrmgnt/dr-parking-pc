@@ -577,7 +577,7 @@ export function updateVehicleLOD(vehicleGroup, camInfo, qualityTier = 0, speed =
   if (distant) {
     const angle = Math.atan2(-dx, -dz) - vehicleGroup.rotation.y;
     ud.lod2.rotation.y = angle;
-    ud.lod2.geometry = ud.lod2.userData.frames[(Math.round(angle * 4 / Math.PI) + 8) % 8];
+    ud.lod2.geometry = ud.lod2.userData.frames[Math.round(angle * 4 / Math.PI) & 7];
   }
   if (full) {
     if (ud.wheelNodes && ud.wheelNodes.length && speed > 0.02 && dt > 0) {
