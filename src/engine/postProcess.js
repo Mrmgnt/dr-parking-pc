@@ -1,0 +1,255 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+
+/**
+ * Fast Single-Pass Cinematic Depth-of-Field + Color Grading ShaderPass:
+ * - Subtle optical far-horizon Depth of Field blur (Point 10: Depth of Field!)
+ * - Split-toning (warm sunlit highlights + atmospheric cool shadows)
+ * - Contrast, Saturation & Lens Vignette
+ */
+const ColorGradingShader = {
+  name: 'ColorGradingShader',
+  uniforms: {
+    tDiffuse: { value: null },
+    uContrast: { value: 1.06 },
+    uSaturation: { value: 1.10 },
+    uHighlightTint: { value: new THREE.Vector3(1.03, 1.01, 0.97) },
+    uShadowTint: { value: new THREE.Vector3(0.95, 0.98, 1.04) },
+    uVignette: { value: 0.22 },
+    uExposureLift: { value: 1.0 },
+    uDofAmount: { value: 1.0 },
+    uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uContrast;
+    uniform float uSaturation;
+    uniform vec3 uHighlightTint;
+    uniform vec3 uShadowTint;
+    uniform float uVignette;
+    uniform float uExposureLift;
+    uniform float uDofAmount;
+    uniform vec2 uTexelSize;
+    varying vec2 vUv;
+
+    void main() {
+      vec4 tex = texture2D(tDiffuse, vUv);
+      vec3 col = tex.rgb;
+
+      // Subtle tilt-shift / horizon optical Depth of Field on distant upper-horizon band
+      if (uDofAmount > 0.01) {
+        float horizonBand = smoothstep(0.56, 0.90, vUv.y) * uDofAmount;
+        if (horizonBand > 0.01) {
+          vec2 r = uTexelSize * (1.8 * horizonBand);
+          vec3 blur = (
+            texture2D(tDiffuse, vUv + vec2( r.x,  0.0)).rgb +
+            texture2D(tDiffuse, vUv + vec2(-r.x,  0.0)).rgb +
+            texture2D(tDiffuse, vUv + vec2( 0.0,  r.y)).rgb +
+            texture2D(tDiffuse, vUv + vec2( 0.0, -r.y)).rgb
+          ) * 0.25;
+          col = mix(col, blur, horizonBand * 0.55);
+        }
+      }
+
+      col *= uExposureLift;
+
+      float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      vec3 splitTint = mix(uShadowTint, uHighlightTint, smoothstep(0.12, 0.82, lum));
+      col *= splitTint;
+      col = mix(vec3(lum), col, uSaturation);
+      col = max(vec3(0.0), (col - 0.5) * uContrast + 0.5);
+
+      vec2 d = vUv - 0.5;
+      float vig = 1.0 - dot(d, d) * uVignette;
+      col *= clamp(vig, 0.65, 1.0);
+
+      gl_FragColor = vec4(col, tex.a);
+    }
+  `,
+};
+
+export const TIME_PRESETS = {
+  siang: {
+    id: 'siang',
+    label: '☀ SIANG',
+    skyTop: 0x3174bd,
+    skyMid: 0x87bee6,
+    skyHorizon: 0xf0e3cb,
+    skyGround: 0x677061,
+    sunColor: 0xfff3db,
+    sunIntensity: 2.05,
+    sunOffset: [24, 36, 14],
+    hemiSky: 0xdff0ff,
+    hemiGround: 0x687654,
+    hemiIntensity: 0.95,
+    fogColor: 0xb9d2e3,
+    exposure: 1.08,
+    bloomStrength: 0.28,
+    bloomRadius: 0.35,
+    bloomThreshold: 0.92,
+    contrast: 1.06,
+    saturation: 1.10,
+    highlightTint: [1.03, 1.01, 0.98],
+    shadowTint: [0.96, 0.98, 1.04],
+    vignette: 0.20,
+    volumetricMult: 0.10,
+    windowEmissive: 0.08,
+  },
+  sore: {
+    id: 'sore',
+    label: '🌇 SORE',
+    skyTop: 0x2c4b7d,
+    skyMid: 0xc27b5c,
+    skyHorizon: 0xf7b267,
+    skyGround: 0x4d433c,
+    sunColor: 0xffae52,
+    sunIntensity: 2.25,
+    sunOffset: [38, 15, 20],
+    hemiSky: 0xffcfa3,
+    hemiGround: 0x4d473e,
+    hemiIntensity: 0.78,
+    fogColor: 0xd99e73,
+    exposure: 1.05,
+    bloomStrength: 0.46,
+    bloomRadius: 0.44,
+    bloomThreshold: 0.74,
+    contrast: 1.09,
+    saturation: 1.14,
+    highlightTint: [1.08, 0.99, 0.90],
+    shadowTint: [0.90, 0.94, 1.08],
+    vignette: 0.28,
+    volumetricMult: 0.58,
+    windowEmissive: 0.65,
+  },
+  malam: {
+    id: 'malam',
+    label: '🌙 MALAM',
+    skyTop: 0x091121,
+    skyMid: 0x13223d,
+    skyHorizon: 0x263854,
+    skyGround: 0x0e131a,
+    sunColor: 0x8fb3ff,
+    sunIntensity: 0.48,
+    sunOffset: [-22, 30, -18],
+    hemiSky: 0x3b5887,
+    hemiGround: 0x1c222b,
+    hemiIntensity: 0.52,
+    fogColor: 0x18253a,
+    exposure: 0.98,
+    bloomStrength: 0.72,
+    bloomRadius: 0.52,
+    bloomThreshold: 0.52,
+    contrast: 1.11,
+    saturation: 1.08,
+    highlightTint: [1.02, 1.02, 1.06],
+    shadowTint: [0.90, 0.95, 1.10],
+    vignette: 0.34,
+    volumetricMult: 1.0,
+    windowEmissive: 1.35,
+  },
+};
+
+const PRESET_ORDER = ['siang', 'sore', 'malam'];
+
+export function createPostProcessPipeline({ renderer, scene, camera, onPresetChange }) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+
+  const composer = new EffectComposer(renderer);
+  const renderPass = new RenderPass(scene, camera);
+  composer.addPass(renderPass);
+
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5))),
+    0.28,
+    0.35,
+    0.92
+  );
+  composer.addPass(bloomPass);
+
+  const gradePass = new ShaderPass(ColorGradingShader);
+  composer.addPass(gradePass);
+
+  const outputPass = new OutputPass();
+  composer.addPass(outputPass);
+
+  let currentTier = 0;
+  let currentPresetId = 'siang';
+
+  function applyPreset(id) {
+    const p = TIME_PRESETS[id] || TIME_PRESETS.siang;
+    currentPresetId = p.id;
+    renderer.toneMappingExposure = p.exposure;
+
+    bloomPass.strength = p.bloomStrength;
+    bloomPass.radius = p.bloomRadius;
+    bloomPass.threshold = p.bloomThreshold;
+
+    gradePass.uniforms.uContrast.value = p.contrast;
+    gradePass.uniforms.uSaturation.value = p.saturation;
+    gradePass.uniforms.uHighlightTint.value.fromArray(p.highlightTint);
+    gradePass.uniforms.uShadowTint.value.fromArray(p.shadowTint);
+    gradePass.uniforms.uVignette.value = p.vignette;
+
+    if (onPresetChange) onPresetChange(p);
+    return p;
+  }
+
+  function setSize(width, height, pixelRatio) {
+    composer.setPixelRatio(pixelRatio);
+    composer.setSize(width, height);
+    bloomPass.resolution.set(
+      Math.max(1, Math.floor(width * 0.5)),
+      Math.max(1, Math.floor(height * 0.5))
+    );
+    gradePass.uniforms.uTexelSize.value.set(1 / Math.max(1, width), 1 / Math.max(1, height));
+  }
+
+  let dofEnabled = true;
+  function setQualityTier(tier) {
+    currentTier = tier;
+    bloomPass.enabled = tier < 2;
+    gradePass.uniforms.uDofAmount.value = dofEnabled && tier === 0 ? 1.0 : 0.0;
+  }
+
+  function setDofEnabled(on) {
+    dofEnabled = !!on;
+    gradePass.uniforms.uDofAmount.value = dofEnabled && currentTier === 0 ? 1.0 : 0.0;
+  }
+
+  // Initialize default preset
+  applyPreset('siang');
+
+  return {
+    composer,
+    bloomPass,
+    gradePass,
+    applyPreset,
+    cyclePreset() {
+      const idx = (PRESET_ORDER.indexOf(currentPresetId) + 1) % PRESET_ORDER.length;
+      return applyPreset(PRESET_ORDER[idx]);
+    },
+    getPreset() {
+      return TIME_PRESETS[currentPresetId];
+    },
+    setSize,
+    setQualityTier,
+    setDofEnabled,
+    isDofEnabled() { return dofEnabled; },
+    render() {
+      composer.render();
+    },
+  };
+}
+

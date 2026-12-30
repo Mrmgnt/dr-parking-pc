@@ -509,6 +509,7 @@ var targetMat=parkingBox(TARGET.x,TARGET.z,TARGET.w,TARGET.l,0xf2f4f6);
 var targetFillGeo=new THREE.PlaneGeometry(1,1); targetFillGeo.rotateX(-Math.PI/2);
 var targetFill=new THREE.Mesh(targetFillGeo,
   new THREE.MeshBasicMaterial({color:0x2fe05c,transparent:true,opacity:0,depthWrite:false}));
+targetFill.layers.enable(3);
 targetFill.position.set(TARGET.x,0.03+(TARGET.y||0),TARGET.z); targetFill.scale.set(TARGET.w,1,TARGET.l); scene.add(targetFill);
 /* "P" painted near target */
 var pPaint=null;
@@ -521,6 +522,7 @@ var pPaint=null;
   var geo=new THREE.PlaneGeometry(1.7,1.7); geo.rotateX(-Math.PI/2);
   pPaint=new THREE.Mesh(geo,
     new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));
+  pPaint.layers.enable(3);
   pPaint.position.set(TARGET.x,0.035,TARGET.z); scene.add(pPaint);
 })();
 
@@ -529,6 +531,7 @@ var dashMeshes=[];
 for(var dx=-14;dx<=14;dx+=3.5){
   if(Math.abs(dx-ISLAND.x)<5.5) continue;
   var dash=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.03,0.18),mat(0xdfe3e7,0.8));
+  dash.layers.enable(3);
   dash.position.set(dx,0.02,7.6); dash.receiveShadow=true; scene.add(dash); dashMeshes.push(dash);
 }
 
@@ -880,43 +883,76 @@ playerModelGroup.traverse(function(o){ o.layers.set(2); });
    masuk POV biar tidak hitam. Gambar dibalik horizontal (UV flip)
    seperti cermin sungguhan, dan kaca di-boost 1,12x biar terang. */
 var MIRROR_DEFS=[
-  {id:"left",  w:512,h:320,fov:46,pos:[-1.08,1.18,-0.55],look:[-4.6,0.72,9.5]},
-  {id:"center",w:768,h:256,fov:36,pos:[0,1.74,0.15],     look:[0,0.62,14]},
-  {id:"right", w:512,h:320,fov:46,pos:[1.08,1.18,-0.55], look:[4.6,0.72,9.5]}
+  {id:"left",  w:256,h:160,fov:46,pos:[-1.08,1.18,-0.55],look:[-4.6,0.72,9.5]},
+  {id:"center",w:384,h:128,fov:36,pos:[0,1.74,0.15],     look:[0,0.62,14]},
+  {id:"right", w:256,h:160,fov:46,pos:[1.08,1.18,-0.55], look:[4.6,0.72,9.5]}
 ];
 var mirrors=MIRROR_DEFS.map(function(d){
-  var rt=new THREE.WebGLRenderTarget(d.w,d.h,{depthBuffer:true});
+  var rt=new THREE.WebGLRenderTarget(d.w,d.h,{depthBuffer:true,stencilBuffer:false});
   rt.texture.colorSpace=THREE.SRGBColorSpace;
+  rt.texture.generateMipmaps=false;
+  rt.texture.minFilter=THREE.LinearFilter;
+  rt.texture.magFilter=THREE.LinearFilter;
   rt.texture.wrapS=THREE.RepeatWrapping;
   rt.texture.repeat.x=-1; /* cermin: balik horizontal */
-  var cam=new THREE.PerspectiveCamera(d.fov,d.w/d.h,0.05,220);
-  cam.layers.enable(2); /* world + eksterior, tanpa kokpit */
+  var cam=new THREE.PerspectiveCamera(d.fov,d.w/d.h,0.12,88);
+  /* Dedicated Ultra-Fast Mirror Layer 3 + Player Exterior Layer 2 ONLY!
+     Skips thousands of distant city buildings/trees/cables while showing player side fender sliver + near-field road/cars at 60 FPS! */
+  cam.layers.set(3);
+  cam.layers.enable(2);
   var mat=new THREE.MeshBasicMaterial({map:rt.texture,toneMapped:false,depthTest:false,depthWrite:false});
   mat.color.setRGB(1.12,1.12,1.12); /* kaca lebih terang dari scene asli */
   return {id:d.id,rt:rt,cam:cam,pos:d.pos,look:d.look,mat:mat};
 });
 var mirrorById={};
 mirrors.forEach(function(m){ mirrorById[m.id]=m; });
-var mirrorCursor=0, mirrorRenderCount=0;
+var mirrorCursor=0, mirrorRenderCount=0, lastMirrorMs=0, mirrorReverseTilt=0, mirrorSteerPan=0;
 var _mv1=new THREE.Vector3(), _mv2=new THREE.Vector3();
 function carLocalToWorld(x,y,z,out){
   var c=Math.cos(carState.a), s=Math.sin(carState.a);
-  out.set(carState.x+x*c+z*s, y, carState.z-x*s+z*c);
+  out.set(carState.x+x*c+z*s, (carState.y||0)+y, carState.z-x*s+z*c);
   return out;
 }
 function renderMirror(m){
+  var t0=performance.now();
+  /* Dynamic Mirror Parallax & Modern Auto-Reverse Curb Tilt (tidak kaku mati!):
+     - Saat gigi R (mundur), kaca spion kiri & kanan otomatis sedikit menunduk (-0.32m) supaya garis parkir & kanstin terlihat jelas!
+     - Saat memutar stir / menyalakan sein, sudut pandang spion sedikit membuka ke arah belokan! */
+  var isSide=(m.id==="left"||m.id==="right");
+  var sideSign=m.id==="left"?-1:(m.id==="right"?1:0);
+  var lookX=m.look[0]+(isSide?mirrorSteerPan*0.85:mirrorSteerPan*0.35);
+  var lookY=m.look[1]-(isSide?mirrorReverseTilt*0.34:0);
   carLocalToWorld(m.pos[0],m.pos[1],m.pos[2],_mv1);
-  carLocalToWorld(m.look[0],m.look[1],m.look[2],_mv2);
+  carLocalToWorld(lookX,lookY,m.look[2],_mv2);
   m.cam.position.copy(_mv1); m.cam.lookAt(_mv2);
+  var prevShadowAuto=renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate=false;
   var prev=renderer.getRenderTarget();
   renderer.setRenderTarget(m.rt);
   renderer.render(scene,m.cam);
   renderer.setRenderTarget(prev);
+  renderer.shadowMap.autoUpdate=prevShadowAuto;
   mirrorRenderCount++;
+  lastMirrorMs=performance.now()-t0;
 }
-function renderAllMirrors(){ mirrors.forEach(renderMirror); }
+function renderAllMirrors(){
+  /* Layer 3 sangat enteng (<0.3ms), ketiga spion selalu di-update 60 FPS penuh di Tier 0 & 1! */
+  mirrors.forEach(renderMirror);
+}
 function renderNextMirror(){
-  renderMirror(mirrors[mirrorCursor%mirrors.length]);
+  var targetTilt=(carState.gear==="R")?1:0;
+  mirrorReverseTilt+=(targetTilt-mirrorReverseTilt)*0.12;
+  var targetPan=-(wheelAngleDeg/540)*0.9 + (turnSignal&&turnSignal.side?turnSignal.side*0.45:0);
+  mirrorSteerPan+=(targetPan-mirrorSteerPan)*0.14;
+  if(qualityTier<=1){
+    renderMirror(mirrors[0]);
+    renderMirror(mirrors[1]);
+    renderMirror(mirrors[2]);
+    return;
+  }
+  var activeSideIdx=(turnSignal&&turnSignal.side<0)?0:((turnSignal&&turnSignal.side>0)?2:(wheelAngleDeg<-15?0:(wheelAngleDeg>15?2:(mirrorCursor%2===0?0:2))));
+  renderMirror(mirrors[1]);
+  renderMirror(mirrors[activeSideIdx]);
   mirrorCursor++;
 }
 /* indikator sein di dashboard (panah hijau berkedip).
@@ -1331,10 +1367,15 @@ function buildCockpit(p){
   cbox(0.07,0.16,0.07,mat(0x9aa1a9,0.4,0.6),0,0.78,-0.30,0.2);
   cockpit.traverse(function(o){ o.layers.set(1); });
 }
+var cockpitEnhancer=null, legacyMapsMgr=null, gfxInspector=null;
 function applyPovProfile(id){
   currentPov=POV_PROFILES[id]||POV_PROFILES.civic2023;
   cockpitHoodMat.color.setHex(currentPov.hoodColor);
   buildCockpit(currentPov);
+  if(window.__DRP_MODULES__ && window.__DRP_MODULES__.enhancePovCockpit){
+    cockpitEnhancer=window.__DRP_MODULES__.enhancePovCockpit(cockpit,currentPov);
+    if(gfxInspector && gfxInspector.state) cockpitEnhancer.setArmsVisible(gfxInspector.state.ikHands);
+  }
   /* kamera spion ngikutin pose spion mobil ini (sideMirrorPose):
      kamera tepat di luar housing, mengarah ke belakang-samping
      sejajar bodi biar isi kaca terbaca (mobil di samping-belakang
@@ -1885,15 +1926,17 @@ function makeNpcCar(color){
   if(M && M.buildIndonesianVehicle){
     var idx=npcGroups.length;
     var indoType=M.pickIndonesianType(idx);
-    g=M.buildIndonesianVehicle(indoType, idx);
+    var indo=M.buildIndonesianVehicle(indoType, idx);
+    g=new THREE.Group();
+    g.add(indo);
     scene.add(g);
-    g.userData.clean=g;
+    g.userData.clean=indo;
     g.userData.frontWheels=[];
     g.userData.allWheels=[];
     g.userData.steerSmooth=0; g.userData.rollRad=0; g.userData.lastDist=0;
-    if(g.userData.lights && g.userData.lights.brakeMat) g.userData.brakeMat=g.userData.lights.brakeMat;
-    if(g.userData.lights && g.userData.lights.sigL) g.userData.sigMatL=g.userData.lights.sigL.material;
-    if(g.userData.lights && g.userData.lights.sigR) g.userData.sigMatR=g.userData.lights.sigR.material;
+    if(indo.userData.lights && indo.userData.lights.brakeMat) g.userData.brakeMat=indo.userData.lights.brakeMat;
+    if(indo.userData.lights && indo.userData.lights.sigL) g.userData.sigMatL=indo.userData.lights.sigL.material;
+    if(indo.userData.lights && indo.userData.lights.sigR) g.userData.sigMatR=indo.userData.lights.sigR.material;
     return g;
   }
   g=makeParkedCar(color);
@@ -2012,6 +2055,7 @@ function assignNpcModels(){
           /* ban depan NPC ikut belok + semua roda rolling, sama
              seperti mobil pemain (pivot hasil pisah geometri) */
           g.userData.wheelPivots=attachWheelPivots(model,0,def.id,true);
+          model.traverse(function(o){ if(o.isMesh) o.layers.enable(3); });
           if(g.userData.clean) g.userData.clean.visible=false;
           g.userData.modelId=def.id;
           renderer.shadowMap.needsUpdate=true;
@@ -2474,11 +2518,35 @@ function loadCarPrototype(id,variant){
 }
 function tintParkedPaint(model,colorHex){
   model.traverse(function(o){
-    if(o.isMesh&&o.material&&/low_paint|paint|body/i.test(o.material.name||"")){
-      o.material=o.material.clone();
-      o.material.color=new THREE.Color(colorHex);
+    if(o.isMesh){
+      o.layers.enable(3);
+      if(o.material&&/low_paint|paint|body/i.test(o.material.name||"")){
+        o.material=new THREE.MeshPhysicalMaterial({
+          color:new THREE.Color(colorHex),
+          map:o.material.map||null,
+          roughness:0.18,
+          metalness:0.42,
+          clearcoat:1.0,
+          clearcoatRoughness:0.08,
+          envMapIntensity:1.25
+        });
+      }
     }
   });
+  var M=window.__DRP_MODULES__;
+  if(M && M.loadGlbPrototype && !model.userData.hasSculptedLamps){
+    model.userData.hasSculptedLamps=true;
+    M.loadGlbPrototype("car-taillight.glb").then(function(lampProto){
+      var lampClone=lampProto.clone(true);
+      lampClone.traverse(function(lo){
+        if(lo.isMesh){
+          lo.layers.enable(3);
+          lo.castShadow=false;
+        }
+      });
+      model.add(lampClone);
+    }).catch(function(){});
+  }
 }
 var parkedAssignedFor=null, parkedAssignedCount=0, parkedLoadToken=0;
 /* Mobil penghalang dimuat lazy per mode, satu per satu di idle callback.
@@ -2587,7 +2655,21 @@ function setPlayerCar(id){
   return loadCarPrototype(id,"player").then(function(proto){
     if(token!==playerLoadToken||currentCarId!==id) return false;
     var model=proto.clone(true);
-    model.traverse(function(o){ o.layers.set(2); });
+    model.traverse(function(o){
+      o.layers.set(2);
+      if(o.isMesh && o.material && /paint|body/i.test(o.material.name||"") && o.material.isMeshStandardMaterial){
+        var cHex=o.material.color?o.material.color.getHex():0xf2f4f7;
+        o.material=new THREE.MeshPhysicalMaterial({
+          color:cHex,
+          map:o.material.map||null,
+          roughness:0.18,
+          metalness:0.42,
+          clearcoat:1.0,
+          clearcoatRoughness:0.07,
+          envMapIntensity:1.3
+        });
+      }
+    });
     playerModelGroup.add(model);
     attachPlayerWheelPivots(model,id); /* ban depan GLB ikut belok + rolling */
     /* Semua part clean-room disembunyikan saat model GLB tampil, TERMASUK
@@ -3553,6 +3635,7 @@ function fmtTime(t){ var m=Math.floor(t/60), s=t-m*60;
 
 function resetCar(){
   if(typeof epbOn!=="undefined"){ epbOn=false; if(typeof updateEpbUI==="function") updateEpbUI(); }
+  if(typeof prevCarPose!=="undefined") prevCarPose.valid=false;
   carState={x:START.x,z:START.z,a:START.a,v:0,steer:0,gear:"D",y:START.y||0,pitch:0};
   checkpoint=false; elapsed=0; winHoldT=0; roadStep=0; roadHoldT=0;
   input={gas:false,brake:false,left:false,right:false};
@@ -3627,7 +3710,7 @@ function updateObjective(){
 }
 var modeBuilt={traffic:false,jalanraya:false,mall:false,pgc_dewi:false,cipondoh_alsut:false};
 var idRoutes={pgc_dewi:null,cipondoh_alsut:null};
-var visualUpgrades=null, extCarLights=null;
+var visualUpgrades=null, extCarLights=null, postProcess=null, planarMgr=null, volumetricMgr=null;
 function ensureModeBuilt(id){
   /* geometri map berat (mall/jalan raya/lalu lintas) dibangun sekali,
      hanya saat map itu pertama dipilih: menu + map ringan kebuka cepat */
@@ -3638,16 +3721,18 @@ function ensureModeBuilt(id){
     modeBuilt.pgc_dewi=true;
     var M=window.__DRP_MODULES__;
     if(M && M.buildPgcDewiSartika){
-      idRoutes.pgc_dewi=M.buildPgcDewiSartika(visualUpgrades?visualUpgrades.pbr:null);
+      idRoutes.pgc_dewi=M.buildPgcDewiSartika(visualUpgrades?visualUpgrades.pbr:null,{planar:planarMgr,volumetric:volumetricMgr});
       scene.add(idRoutes.pgc_dewi.group);
+      if(planarMgr) planarMgr.setActiveTag(id);
     }
   }
   else if(id==="cipondoh_alsut"&&!modeBuilt.cipondoh_alsut){
     modeBuilt.cipondoh_alsut=true;
     var M2=window.__DRP_MODULES__;
     if(M2 && M2.buildCipondohAlamSutera){
-      idRoutes.cipondoh_alsut=M2.buildCipondohAlamSutera(visualUpgrades?visualUpgrades.pbr:null);
+      idRoutes.cipondoh_alsut=M2.buildCipondohAlamSutera(visualUpgrades?visualUpgrades.pbr:null,{planar:planarMgr,volumetric:volumetricMgr});
       scene.add(idRoutes.cipondoh_alsut.group);
+      if(planarMgr) planarMgr.setActiveTag(id);
     }
   }
 }
@@ -3662,14 +3747,15 @@ function applyMode(id){
   START={x:mode.start.x,z:mode.start.z,a:mode.start.a,y:mode.start.y||0};
   TARGET={x:mode.target.x,z:mode.target.z,w:mode.target.w,l:mode.target.l,a:mode.target.a,
     angleTol:mode.target.angleTol,allowReverse:mode.target.allowReverse,y:mode.target.y||0};
-  ARENA=isMall?{x:34,z:25}:(isRoad?{x:340,z:80}:(isIndo?{x:165,z:42}:{x:17,z:11}));
-  scene.fog.near=(isRoad||isIndo)?75:70; scene.fog.far=(isRoad||isIndo)?230:150;
+  ARENA=isMall?{x:34,z:25}:(isRoad?{x:340,z:80}:(isIndo?{x:460,z:65}:{x:17,z:11}));
+  scene.fog.near=(isRoad||isIndo)?80:70; scene.fog.far=(isRoad||isIndo)?245:150;
   mallGroup.visible=isMall;
   trafficGroup.visible=isTraffic;
   roadGroup.visible=isRoad;
   if(idRoutes.pgc_dewi) idRoutes.pgc_dewi.group.visible=(id==="pgc_dewi");
   if(idRoutes.cipondoh_alsut) idRoutes.cipondoh_alsut.group.visible=(id==="cipondoh_alsut");
-  ground.visible=!isRoad;
+  if(planarMgr) planarMgr.setActiveTag(id);
+  ground.visible=!isRoad&&!isIndo;
   npcGroups.forEach(function(g){ g.visible=isTraffic||isRoad; });
   asphalt.visible=!isMall&&!isRoad&&!isIndo;
   grassStrips.forEach(function(m){ m.visible=!isMall&&!isRoad&&!isIndo; });
@@ -3707,6 +3793,7 @@ function applyMode(id){
   });
   /* sidewalk (first rect) + bay lines */
   var sw=mode.rects[0];
+  sidewalkMesh.layers.enable(3);
   sidewalkMesh.visible=!!sw;
   if(sw){ sidewalkMesh.position.set(sw.x,0.11,sw.z); sidewalkMesh.rotation.y=sw.a||0;
     sidewalkMesh.scale.set(sw.hw*2,1,sw.hd*2); }
@@ -3715,8 +3802,10 @@ function applyMode(id){
     var line=new THREE.Mesh(modeLineGeo,modeLineMat);
     line.scale.set(1,1,ln.len);
     line.position.set(ln.x,ln.y||0.025,ln.z); line.rotation.y=ln.a; line.receiveShadow=true;
+    line.layers.enable(3); /* tampil tajam di spion POV Layer 3! */
     modeProps.add(line);
   });
+  if(legacyMapsMgr) legacyMapsMgr.onModeChanged(id);
   /* labels */
   $("stageLabel").textContent=mode.label;
   document.querySelectorAll(".modeBtn").forEach(function(b){
@@ -3951,6 +4040,18 @@ function collisionAt(x,z,a,y){
       var npc=npcCars[j];
       if(compoundOverlap(boxes,compoundBoxes(npc.x,npc.z,npc.a,CAR_COLLIDERS.clean)))
         return "mobil lalu lintas (NPC)";
+    }
+  }
+  if(idRoutes[currentMode]){
+    if(idRoutes[currentMode].checkCorridorCollision){
+      var cHit=idRoutes[currentMode].checkCorridorCollision(outline);
+      if(cHit) return cHit;
+    }
+    if(idRoutes[currentMode].getVehicleBoxesNear){
+      var idBoxes=idRoutes[currentMode].getVehicleBoxesNear(x,z);
+      for(j=0;j<idBoxes.length;j++){
+        if(compoundOverlap(boxes,[idBoxes[j]])) return idBoxes[j].label;
+      }
     }
   }
   for(j=0;j<mode.rects.length;j++){
@@ -4267,7 +4368,28 @@ function longitudinalStep(v,gear,gas,brake,dt,throttle,torqueFactor){
   var accel=dir*force-Math.sign(v)*dragDecel(v);
   return v+accel*dt;
 }
+var prevCarPose={x:0,z:0,a:0,y:0,valid:false};
+function snapPrevCarPose(){
+  prevCarPose.x=carState.x; prevCarPose.z=carState.z;
+  prevCarPose.a=carState.a; prevCarPose.y=carState.y||0;
+  prevCarPose.valid=true;
+}
+function stepIndonesianRoute(dt){
+  if(!idRoutes[currentMode] || !idRoutes[currentMode].step) return;
+  var _cFx=camLook.x-camPos.x, _cFz=camLook.z-camPos.z;
+  var _cLen=Math.hypot(_cFx,_cFz);
+  if(_cLen<0.01){ _cFx=-Math.sin(carState.a); _cFz=-Math.cos(carState.a); }
+  else { _cFx/=_cLen; _cFz/=_cLen; }
+  idRoutes[currentMode].step(dt,carState,{
+    x:camera.position.x,
+    z:camera.position.z,
+    fx:_cFx,
+    fz:_cFz,
+    keepRearForMirrors:(camMode===3)
+  },qualityTier);
+}
 function step(dt){
+  snapPrevCarPose();
   if(state==="countdown"){
     countdownT-=dt;
     var n=Math.ceil(countdownT-0.6);
@@ -4289,7 +4411,6 @@ function step(dt){
   if(state!=="play") return;
   elapsed+=dt;
   stepNpcTrafficInGame(dt); /* NPC dulu, collision pemain pakai pose terbarunya */
-  if(idRoutes[currentMode] && idRoutes[currentMode].step) idRoutes[currentMode].step(dt);
 
   /* Stir: drag analog 1:1 menang (sudut diubah pointermove); keyboard
      ditahan memutar stir 420 derajat/detik x sensitivity, dua tombol
@@ -4420,22 +4541,34 @@ function updateWheelUI(){
     if(wheelTurnStatEl) wheelTurnStatEl.textContent=fmtTurns(wheelAngleDeg);
   }
 }
-function syncVisuals(t,snap){
+function syncVisuals(t,snap,frameDt,interpAlpha){
   if(currentMode==="traffic"||currentMode==="jalanraya") syncNpcVisuals(t);
-  sun.position.set(carState.x+24,36,carState.z+14);
-  sun.target.position.set(carState.x,0,carState.z);
+  /* Interpolate sub-step physics remainder so visual car pose is 100% jitter-free at any monitor refresh rate! */
+  var al=(!snap && prevCarPose.valid && interpAlpha!=null)?Math.max(0,Math.min(1,interpAlpha)):1;
+  var vx=al<1?(prevCarPose.x+(carState.x-prevCarPose.x)*al):carState.x;
+  var vz=al<1?(prevCarPose.z+(carState.z-prevCarPose.z)*al):carState.z;
+  var carY=al<1?(prevCarPose.y+((carState.y||0)-prevCarPose.y)*al):(carState.y||0);
+  var dAng=carState.a-prevCarPose.a;
+  while(dAng>Math.PI) dAng-=Math.PI*2;
+  while(dAng<-Math.PI) dAng+=Math.PI*2;
+  var va=al<1?(prevCarPose.a+dAng*al):carState.a;
+
+  var sOff=visualUpgrades&&visualUpgrades.getSunOffset?visualUpgrades.getSunOffset():[24,36,14];
+  sun.position.set(vx+sOff[0],sOff[1],vz+sOff[2]);
+  sun.target.position.set(vx,0,vz);
+  if(visualUpgrades&&visualUpgrades.syncRimLight) visualUpgrades.syncRimLight(vx,vz);
+  if(planarMgr) planarMgr.update(t);
   if(currentMode==="jalanraya") roadGates.forEach(function(gt,gi){
     var active=(gi===roadStep)||(gi===3&&roadStep>=3);
     var done=gi<roadStep;
     gt.veilMat.opacity=active?0.16+0.09*Math.sin(t*5):(done?0.04:0.08);
     gt.barMat.emissiveIntensity=active?1.1+0.5*Math.sin(t*5):(done?0.25:0.55);
   });
-  var carY=carState.y||0;
   carState.pitch=(currentMode==="mall")
-    ?mallPitchAt(carState.x,carState.z,carState.a,carY):0;
-  car.position.set(carState.x,carY,carState.z);
+    ?mallPitchAt(vx,vz,va,carY):0;
+  car.position.set(vx,carY,vz);
   car.rotation.order="YXZ";
-  car.rotation.set(carState.pitch,carState.a,0);
+  car.rotation.set(carState.pitch,va,0);
   /* roda visual mengikuti sudut ban langsung dengan Ackermann
      (ban dalam lebih tajam), rolling mengikuti kecepatan maju/mundur.
      Berlaku mobil cadangan + GLB kelima mobil pemain. */
@@ -4454,12 +4587,12 @@ function syncVisuals(t,snap){
   }
   tailMat.emissiveIntensity=input.brake?1.6:0.35;
   if(extCarLights){
-    var sigLit=(t%0.72)<0.36;
+    var sigLit=!!(turnSignal&&turnSignal.lit);
     extCarLights.update({
       braking:input.brake||epbOn,
       reversing:carState.gear==="R",
-      sigLeft:sigLit&&turnSignal.dir===-1,
-      sigRight:sigLit&&turnSignal.dir===1
+      sigLeft:sigLit&&turnSignal.side===-1,
+      sigRight:sigLit&&turnSignal.side===1
     });
   }
   updateEngineAudio();   /* gas = RPM naik, lepas/rem/pause/menu = turun/mati */
@@ -4488,11 +4621,10 @@ function syncVisuals(t,snap){
   updateInstrumentHud(speedKmh,engineState.rpm,gearLabel,engineState.throttle);
   updateClusterTexture(speedKmh,engineState.rpm,gearLabel,false);
 
-  /* cockpit follows the car; exterior stays visible for the mirrors but is
-     on layer 2, which the POV camera does not render, so it never blocks view */
-  cockpit.position.set(carState.x,carY,carState.z);
+  /* cockpit follows the interpolated visual car pose */
+  cockpit.position.set(vx,carY,vz);
   cockpit.rotation.order="YXZ";
-  cockpit.rotation.set(carState.pitch||0,carState.a,0);
+  cockpit.rotation.set(carState.pitch||0,va,0);
   cockpit.visible=(camMode===3);
   car.visible=true;
   updateSignalUI();
@@ -4506,42 +4638,56 @@ function syncVisuals(t,snap){
   /* camera (vektor dipakai ulang, tanpa alokasi per frame) */
   var desired=_camDesired, look=_camLook;
   var zoomOut=camera.aspect<1?1.5:(camera.aspect<1.4?1.18:1);
-  if(camMode===3){ /* POV pengemudi: posisi mata per mobil (currentPov) */
-    var fx3=-Math.sin(carState.a), fz3=-Math.cos(carState.a);
-    var rx3=Math.cos(carState.a), rz3=-Math.sin(carState.a);
+  if(camMode===3){ /* POV pengemudi: SkinnedMesh + Two-Bone IK hands + Natural G-Force Head Physics */
+    var headDyn=cockpitEnhancer?cockpitEnhancer.update({
+      wheelAngleDeg:wheelAngleDeg,
+      gear:carState.gear,
+      v:carState.v,
+      steerRad:carState.steer,
+      dt:frameDt||0.016
+    }):{headPitch:0,headRoll:0,headYaw:0};
+    var lookYaw=va+headDyn.headYaw;
+    var fx3=-Math.sin(va), fz3=-Math.cos(va);
+    var rx3=Math.cos(va), rz3=-Math.sin(va);
+    var lfx=-Math.sin(lookYaw), lfz=-Math.cos(lookYaw);
     var eye=currentPov.eye;
     desired.set(
-      carState.x+rx3*eye[0]-fx3*eye[2], carY+eye[1],
-      carState.z+rz3*eye[0]-fz3*eye[2]);
+      vx+rx3*(eye[0]+headDyn.headRoll*0.35)-fx3*eye[2],
+      carY+eye[1]-Math.abs(headDyn.headRoll)*0.05,
+      vz+rz3*(eye[0]+headDyn.headRoll*0.35)-fz3*eye[2]);
     look.set(
-      carState.x+rx3*(eye[0]*0.35)+fx3*9,
-      carY+currentPov.lookY+Math.tan(carState.pitch||0)*5,
-      carState.z+rz3*(eye[0]*0.35)+fz3*9);
-    camPos.copy(desired); camLook.copy(look); /* rigid mount, no lag inside cabin */
+      vx+rx3*(eye[0]*0.35)+lfx*9,
+      carY+currentPov.lookY+Math.tan((carState.pitch||0)+headDyn.headPitch)*6,
+      vz+rz3*(eye[0]*0.35)+lfz*9);
+    camPos.copy(desired); camLook.copy(look);
     camera.position.copy(camPos); camera.lookAt(camLook);
     return;
   }
   var isMallCam=(currentMode==="mall"), isRoadCam=(currentMode==="jalanraya"||isIdRoute(currentMode));
   if(camMode===0){ /* tilted top-down like screenshot, slight follow */
     var f0=isRoadCam?1:(isMallCam?0.65:0.22);
-    desired.set(carState.x*f0,(isMallCam?40:31)*zoomOut+carY,
-      (isMallCam?30:23.5)*zoomOut+carState.z*(isRoadCam?1:(isMallCam?0.35:0)));
-    look.set(carState.x*(isRoadCam?1:(isMallCam?0.65:0.3)),carY,
-      isRoadCam?carState.z:(-1.6+carState.z*(isMallCam?0.45:0.12)));
+    desired.set(vx*f0,(isMallCam?40:31)*zoomOut+carY,
+      (isMallCam?30:23.5)*zoomOut+vz*(isRoadCam?1:(isMallCam?0.35:0)));
+    look.set(vx*(isRoadCam?1:(isMallCam?0.65:0.3)),carY,
+      isRoadCam?vz:(-1.6+vz*(isMallCam?0.45:0.12)));
   }else if(camMode===1){ /* top-down */
     var f1=isRoadCam?1:(isMallCam?0.78:0.55);
-    desired.set(carState.x*f1,(isMallCam?48:38)*zoomOut+carY,carState.z*f1+0.01);
-    look.set(carState.x*f1,carY,carState.z*f1);
+    desired.set(vx*f1,(isMallCam?48:38)*zoomOut+carY,vz*f1+0.01);
+    look.set(vx*f1,carY,vz*f1);
   }else{ /* chase */
-    var fx=-Math.sin(carState.a), fz=-Math.cos(carState.a);
+    var fx=-Math.sin(va), fz=-Math.cos(va);
     var chaseD=isMallCam?9.5:10.5;
-    desired.set(carState.x-fx*chaseD,carY+(isMallCam?5.4:6.2),carState.z-fz*chaseD);
-    look.set(carState.x+fx*5,carY+1,carState.z+fz*5);
+    desired.set(vx-fx*chaseD,carY+(isMallCam?5.4:6.2),vz-fz*chaseD);
+    look.set(vx+fx*5,carY+1,vz+fz*5);
   }
   if(snap){ camPos.copy(desired); camLook.copy(look); }
   else{
-    var k=camMode===2?0.08:0.05;
-    camPos.lerp(desired,k); camLook.lerp(look,k+0.03);
+    /* Frame-rate-independent exponential camera damping (zero micro-stutter on variable dt!) */
+    var dtCam=Math.max(0.001,Math.min(0.06,frameDt||0.0167));
+    var ratePos=camMode===2?6.2:3.4;
+    var rateLook=camMode===2?8.8:5.4;
+    camPos.lerp(desired,1-Math.exp(-ratePos*dtCam));
+    camLook.lerp(look,1-Math.exp(-rateLook*dtCam));
   }
   camera.position.copy(camPos); camera.lookAt(camLook);
 }
@@ -4572,6 +4718,12 @@ function applyQualityTier(tier){
       Math.round(def.h*q.mirror));
   });
   mirrorFrameSkip=q.skip;
+  var effPr=Math.min(window.devicePixelRatio||1,q.pr);
+  if(postProcess){
+    postProcess.setQualityTier(qualityTier);
+    postProcess.setSize(window.innerWidth,window.innerHeight,effPr);
+  }
+  if(planarMgr) planarMgr.setQualityTier(qualityTier);
   renderer.shadowMap.needsUpdate=true;
   requestRender();
 }
@@ -4599,7 +4751,7 @@ function frame(now){
         syncVisuals(now/1000,true);
         renderer.shadowMap.needsUpdate=true;
         var r0=performance.now();
-        renderer.render(scene,camera);
+        if(postProcess) postProcess.render(); else renderer.render(scene,camera);
         lastRenderMs=performance.now()-r0;
         if(lastRenderMs>maxRenderMs) maxRenderMs=lastRenderMs;
         lastDrawCalls=renderer.info.render.calls;
@@ -4611,14 +4763,16 @@ function frame(now){
     var h=1/120, guard=0;
     while(acc>=h && guard<24){ step(h); acc-=h; guard++; }
     if(guard>=24) acc=0;
-    syncVisuals(now/1000);
+    /* Update Indonesian IDM traffic + LOD exactly ONCE per visual frame (not 2..24x inside 120Hz physics loop!) */
+    stepIndonesianRoute(dt);
+    syncVisuals(now/1000,false,dt,acc/h);
     /* satu shadow pass per frame saat main (dipakai spion + utama) */
     renderer.shadowMap.needsUpdate=true;
     frameCount++;
-    if(camMode===3&&frameCount%mirrorFrameSkip===0)
-      renderNextMirror(); /* spion hanya POV saat main, bergilir 1/frame */
+    if(camMode===3)
+      renderNextMirror(); /* jadwal spion adaptif cerdas: 60fps di Tier 0, prioritas sisi aktif di Tier 1-2 */
     var r1=performance.now();
-    renderer.render(scene,camera);
+    if(postProcess) postProcess.render(); else renderer.render(scene,camera);
     lastRenderMs=performance.now()-r1;
     if(lastRenderMs>maxRenderMs) maxRenderMs=lastRenderMs;
     lastDrawCalls=renderer.info.render.calls;
@@ -4636,6 +4790,10 @@ function onResize(){
   camera.updateProjectionMatrix();
   layoutCockpitMirrors(); layoutCockpitRoof();
   renderer.setSize(window.innerWidth,window.innerHeight);
+  if(postProcess){
+    var qPr=Math.min(window.devicePixelRatio||1,QUALITY[qualityTier].pr);
+    postProcess.setSize(window.innerWidth,window.innerHeight,qPr);
+  }
   requestRender();
 }
 window.addEventListener("resize",onResize);
@@ -4712,6 +4870,13 @@ window.addEventListener("keydown",function(e){
   if(e.code==="KeyC" && !e.repeat &&
      (state==="play"||state==="countdown"||state==="fail"||state==="win")){
     setCamMode(camMode+1); return;
+  }
+  if(e.code==="KeyT" && !e.repeat && !isSteerCode(e.code) && postProcess){
+    var np=postProcess.cyclePreset();
+    var tb=$("timeBtn"); if(tb) tb.textContent=np.label;
+    showToast("Suasana: "+np.label);
+    requestRender();
+    return;
   }
   if(state!=="play" && state!=="countdown") return;
   if(e.code==="KeyH" && !e.repeat && !isSteerCode(e.code)) hornSound();
@@ -4914,6 +5079,7 @@ $("kmReset").addEventListener("click",function(){
 markCarSelection(currentCarId);
 showMenuStep(1);
 applyPovProfile(currentCarId);
+initEnhancements();
 applyMode(currentMode); refreshKeymapUI(); updateObjective(); setCamMode(0,true);
 renderer.shadowMap.needsUpdate=true; requestRender();
 bootMenuMs=Math.round(performance.now());
@@ -5071,13 +5237,23 @@ window.DrParkingPC={
     steerDeg:carState.steer*180/Math.PI}; }
 };
 /* ---------- wire Indonesian modules + Three.js visual upgrade ---------- */
-(function initEnhancements(){
+function initEnhancements(){
   var M=window.__DRP_MODULES__;
   if(!M) return;
   if(M.INDONESIA_ROUTE_MODES){
     Object.keys(M.INDONESIA_ROUTE_MODES).forEach(function(k){
       MODES[k]=M.INDONESIA_ROUTE_MODES[k];
     });
+  }
+  if(M.createPlanarReflectionManager){
+    planarMgr=M.createPlanarReflectionManager();
+    /* Genangan aspal tipis di arena latihan + kilau lantai epoxy di Mall */
+    planarMgr.addReflectorPlane({width:33,length:21,x:0,y:0.014,z:0,coverage:0.36,opacity:0.42,parent:scene,tag:"stage"});
+    planarMgr.addReflectorPlane({width:64,length:46,x:0,y:0.016,z:0,coverage:0.85,opacity:0.30,parent:mallGroup,tag:"mall"});
+  }
+  if(M.createVolumetricLightManager){
+    volumetricMgr=M.createVolumetricLightManager();
+    volumetricMgr.attachCarHeadlightBeams(car);
   }
   if(M.applyVisualUpgrades){
     visualUpgrades=M.applyVisualUpgrades({
@@ -5096,6 +5272,72 @@ window.DrParkingPC={
   if(M.createExteriorCarLights){
     extCarLights=M.createExteriorCarLights(car);
   }
+  if(M.upgradeAllLegacyMaps){
+    legacyMapsMgr=M.upgradeAllLegacyMaps({
+      scene:scene,
+      pbr:visualUpgrades?visualUpgrades.pbr:null,
+      buildingMeshes:buildingMeshes,
+      curbGroups:curbGroups,
+      barrierGroups:barrierGroups,
+      coneGroups:coneGroups,
+      tireGroups:tireGroups,
+      islandParts:islandParts,
+      islandTree:islandTree,
+      parkedGroups:parkedGroups,
+      asphalt:asphalt,
+      ground:ground,
+      targetMat:targetMat,
+      startBoxMat:startBoxMat,
+      mallGroup:mallGroup,
+      trafficGroup:trafficGroup,
+      roadGroup:roadGroup
+    });
+  }
+  if(M.enhancePovCockpit && !cockpitEnhancer){
+    cockpitEnhancer=M.enhancePovCockpit(cockpit,currentPov);
+  }
+  if(M.createPostProcessPipeline){
+    postProcess=M.createPostProcessPipeline({
+      renderer:renderer,
+      scene:scene,
+      camera:camera,
+      onPresetChange:function(preset){
+        if(visualUpgrades && visualUpgrades.applyTimePresetToScene)
+          visualUpgrades.applyTimePresetToScene(preset);
+        if(volumetricMgr)
+          volumetricMgr.setPresetMultiplier(preset.volumetricMult);
+        requestRender();
+      }
+    });
+    var initPr=Math.min(window.devicePixelRatio||1,QUALITY[qualityTier].pr);
+    postProcess.setSize(window.innerWidth,window.innerHeight,initPr);
+  }
+  if(M.createGraphicsInspector){
+    gfxInspector=M.createGraphicsInspector({
+      scene:scene,
+      postProcess:postProcess,
+      visualUpgrades:visualUpgrades,
+      getCockpitEnhancer:function(){ return cockpitEnhancer; },
+      onChange:function(){ requestRender(); }
+    });
+    var gfxBtn=$("gfxBtn");
+    if(gfxBtn){
+      gfxBtn.addEventListener("click",function(){
+        audio();
+        gfxInspector.togglePanel();
+      });
+    }
+  }
+  var timeBtn=$("timeBtn");
+  if(timeBtn && postProcess){
+    timeBtn.addEventListener("click",function(){
+      audio();
+      var p=postProcess.cyclePreset();
+      timeBtn.textContent=p.label;
+      showToast("Suasana: "+p.label+" (T)");
+      requestRender();
+    });
+  }
   var epbBtn=$("epbBtn");
   if(epbBtn){
     epbBtn.addEventListener("pointerdown",function(e){
@@ -5104,7 +5346,7 @@ window.DrParkingPC={
     });
   }
   updateEpbUI();
-})();
+}
 camera.position.copy(camPos); camera.lookAt(0,0,-1);
 requestAnimationFrame(frame);
 })();

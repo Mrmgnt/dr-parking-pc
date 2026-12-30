@@ -404,3 +404,84 @@
 @media (max-width: 720px) {
   #epbBtn { right: 12px; bottom: 186px; width: 58px; height: 42px; }
 }
+
+/* ---------- Time of Day / Color Grading Preset Button ---------- */
+#timeBtn {
+  background: rgba(20,24,30,.82);
+  color: #ffe7b3;
+  border: 1px solid rgba(255,190,92,.45);
+  border-radius: 12px;
+  padding: 9px 13px;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  cursor: pointer;
+  min-height: 40px;
+  transition: background .15s ease, border-color .15s ease;
+}
+#timeBtn:hover {
+  background: rgba(45,50,60,.92);
+  border-color: rgba(255,190,92,.85);
+}
+
+/* ---------- 10-Point Graphics Pipeline Inspector (F3 / #gfxBtn) ---------- */
+#gfxBtn {
+  background: rgba(20,24,30,.84);
+  color: #9be7ff;
+  border: 1px solid rgba(120,210,255,.45);
+  border-radius: 12px;
+  padding: 9px 13px;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  min-height: 40px;
+}
+#gfxBtn:hover {
+  background: rgba(36,48,62,.95);
+  border-color: rgba(120,210,255,.9);
+}
+#gfxInspectorPanel {
+  top: 72px;
+  right: 18px;
+  width: min(335px, 90vw);
+  background: rgba(14,18,24,.94);
+  border: 1px solid rgba(120,210,255,.38);
+  border-radius: 16px;
+  padding: 14px 16px;
+  z-index: 40;
+  box-shadow: 0 12px 32px rgba(0,0,0,.65);
+  backdrop-filter: blur(10px);
+}
+#gfxInspectorPanel .gfxHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: #9be7ff;
+  font-size: 14.5px;
+}
+#gfxInspectorPanel #gfxCloseBtn {
+  background: transparent;
+  border: none;
+  color: #cfd8e3;
+  font-size: 16px;
+  cursor: pointer;
+}
+#gfxInspectorPanel .gfxList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+  color: #e6edf5;
+}
+#gfxInspectorPanel label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+#gfxInspectorPanel .gfxBadge {
+  color: #7ee29a;
+  font-weight: 700;
+  padding-left: 2px;
+}
