@@ -83,28 +83,28 @@ export const TIME_PRESETS = {
   siang: {
     id: 'siang',
     label: '☀ SIANG',
-    skyTop: 0x3174bd,
-    skyMid: 0x87bee6,
-    skyHorizon: 0xf0e3cb,
-    skyGround: 0x677061,
-    sunColor: 0xfff3db,
-    sunIntensity: 2.05,
+    skyTop: 0x7a99b5,
+    skyMid: 0xb5c6d4,
+    skyHorizon: 0xe3e6e8,
+    skyGround: 0x676b66,
+    sunColor: 0xf7f2ea,
+    sunIntensity: 1.95,
     sunOffset: [24, 36, 14],
-    hemiSky: 0xdff0ff,
-    hemiGround: 0x687654,
-    hemiIntensity: 0.95,
-    fogColor: 0xb9d2e3,
-    exposure: 1.08,
-    bloomStrength: 0.15,
-    bloomRadius: 0.35,
-    bloomThreshold: 1.12,
-    contrast: 1.015,
-    saturation: 0.96,
+    hemiSky: 0xdce6f0,
+    hemiGround: 0x646a5c,
+    hemiIntensity: 1.05,
+    fogColor: 0xd4dce2,
+    exposure: 1.05,
+    bloomStrength: 0.24,
+    bloomRadius: 0.48,
+    bloomThreshold: 0.92,
+    contrast: 1.04,
+    saturation: 1.08,
     highlightTint: [1.03, 1.01, 0.98],
     shadowTint: [0.96, 0.98, 1.04],
     vignette: 0.20,
-    volumetricMult: 0.10,
-    windowEmissive: 0.08,
+    volumetricMult: 0.12,
+    windowEmissive: 0.18,
   },
   sore: {
     id: 'sore',
@@ -115,22 +115,22 @@ export const TIME_PRESETS = {
     skyGround: 0x4d433c,
     sunColor: 0xffcc91,
     sunIntensity: 2.25,
-    sunOffset: [38, 15, 20],
+    sunOffset: [12, 16, 40],
     hemiSky: 0xffe9d6,
     hemiGround: 0x4d473e,
     hemiIntensity: 1.14,
     fogColor: 0xd99e73,
     exposure: 1.05,
-    bloomStrength: 0.26,
-    bloomRadius: 0.44,
-    bloomThreshold: 1.12,
-    contrast: 1.015,
-    saturation: 0.96,
+    bloomStrength: 0.34,
+    bloomRadius: 0.56,
+    bloomThreshold: 0.88,
+    contrast: 1.05,
+    saturation: 1.10,
     highlightTint: [1.035, 1.0, 0.965],
     shadowTint: [0.98, 1.0, 1.035],
     vignette: 0.28,
-    volumetricMult: 0.58,
-    windowEmissive: 0.65,
+    volumetricMult: 0.52,
+    windowEmissive: 0.72,
   },
   malam: {
     id: 'malam',
@@ -146,21 +146,21 @@ export const TIME_PRESETS = {
     hemiGround: 0x1c222b,
     hemiIntensity: 0.74,
     fogColor: 0x18253a,
-    exposure: 0.98,
-    bloomStrength: 0.42,
-    bloomRadius: 0.52,
-    bloomThreshold: 1.12,
-    contrast: 1.015,
-    saturation: 0.96,
+    exposure: 1.00,
+    bloomStrength: 0.46,
+    bloomRadius: 0.62,
+    bloomThreshold: 0.85,
+    contrast: 1.05,
+    saturation: 1.06,
     highlightTint: [1.02, 1.02, 1.06],
     shadowTint: [0.90, 0.95, 1.10],
     vignette: 0.34,
-    volumetricMult: 1.0,
-    windowEmissive: 1.35,
+    volumetricMult: 0.88,
+    windowEmissive: 1.40,
   },
 };
 
-const PRESET_ORDER = ['siang', 'sore', 'malam'];
+const PRESET_ORDER = ['sore', 'malam', 'siang'];
 
 export function createPostProcessPipeline({ renderer, scene, camera, onPresetChange }) {
   const w = window.innerWidth;
@@ -185,10 +185,10 @@ export function createPostProcessPipeline({ renderer, scene, camera, onPresetCha
   composer.addPass(outputPass);
 
   let currentTier = 0;
-  let currentPresetId = 'siang';
+  let currentPresetId = 'sore';
 
   function applyPreset(id) {
-    const p = TIME_PRESETS[id] || TIME_PRESETS.siang;
+    const p = TIME_PRESETS[id] || TIME_PRESETS.sore;
     currentPresetId = p.id;
     renderer.toneMappingExposure = p.exposure;
 
@@ -234,8 +234,8 @@ export function createPostProcessPipeline({ renderer, scene, camera, onPresetCha
     gradePass.uniforms.uDofAmount.value = dofEnabled && currentTier === 0 ? 1.0 : 0.0;
   }
 
-  // Initialize default preset
-  applyPreset('siang');
+  // Initialize default preset (Sore / Golden Hour)
+  applyPreset('sore');
 
   return {
     composer,

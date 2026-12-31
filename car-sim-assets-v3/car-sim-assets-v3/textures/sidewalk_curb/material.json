@@ -1,0 +1,40 @@
+{
+  "name": "sidewalk_curb",
+  "description": "Trotoar + curb hitam-putih blending jalan ke gedung",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    6,
+    1
+  ],
+  "world_size_m_per_tile": [
+    12,
+    2
+  ],
+  "roughness_base": 0.9,
+  "metalness_base": 0,
+  "normal_scale_suggestion": 1.0,
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, periodic noise + wrap gradients",
+  "notes": "Strip memanjang tepi jalan; sisi curb menghadap aspal (bawah tekstur).",
+  "file_sizes_bytes": {
+    "basecolor.png": 570673,
+    "normal.png": 80161,
+    "roughness.png": 22050,
+    "ao.png": 5648,
+    "height.png": 16027
+  },
+  "prototype": true,
+  "license": "Original photorealistic recreate (procedural, Muse quota); inspired by user reference illustrations, no Google imagery, no exact brand logos.",
+  "optimization": "basecolor/normal 1024, roughness/ao/height/emissive 512, PNG quantized 128 warna; konversi KTX2/WebP disarankan di build"
+}

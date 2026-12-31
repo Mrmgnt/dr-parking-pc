@@ -1,0 +1,40 @@
+{
+  "name": "road_komplek_fixed",
+  "description": "Aspal jalan komplek FIX sempit gelap merata tanpa pita putih",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    1,
+    8
+  ],
+  "world_size_m_per_tile": [
+    7,
+    12
+  ],
+  "roughness_base": 0.96,
+  "metalness_base": 0.0,
+  "normal_scale_suggestion": 1.0,
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, periodic noise + wrap gradients",
+  "notes": "FIX putih-putih: tidak ada band terang melintang; marka hanya searah jalan (sumbu V). Pakai repeat [1,N] memanjang saja, jangan repeat X (marka tepi ikut berulang jadi pita). anisotropy=max, roughness 0.96 merata anti specular band.",
+  "file_sizes_bytes": {
+    "basecolor.png": 601503,
+    "normal.png": 71589,
+    "roughness.png": 21570,
+    "ao.png": 7153,
+    "height.png": 19011
+  },
+  "prototype": true,
+  "license": "Original photorealistic recreate (procedural, Muse quota); inspired by user reference illustrations, no Google imagery, no exact brand logos.",
+  "optimization": "basecolor/normal 1024, roughness/ao/height/emissive 512, PNG quantized 128 warna; konversi KTX2/WebP disarankan di build"
+}

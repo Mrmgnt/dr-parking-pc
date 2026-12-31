@@ -10,6 +10,7 @@ import {
   buildIndonesianResidentialHouse,
   buildGlobalInstancedParkedScooters,
   loadTangerangPbrMaterial,
+  loadV3PbrMaterial,
 } from './indonesianArchitecture.js';
 import {
   buildOrganicTropicalTree,
@@ -285,7 +286,7 @@ export function getDistrictNameAt(px, pz, py = 0) {
 const LEFT_POCKETS = [
   [S_PGC_GATE, 10, 18.0, 'akses Gedung Parkir Mall PGC'],
   [S_SPBU, 19, 22.5, 'area SPBU Pertamina'],
-  [S_SDD, 23, 25.0, 'halaman PT Swadharma Duta Data'],
+  [S_SDD, 23, 31.5, 'halaman PT Swadharma Duta Data'],
   [S_PARALEL, 21, 15.8, 'kantong parkir paralel Cikokol'],
   [S_TANGCITY, 26, 26.0, 'plaza parkir Tangcity Mall'],
   [S_HWY_PARK, 22, 16.5, 'teluk parkir Jalan Raya'],
@@ -346,13 +347,13 @@ function makeSddCorporateLogoTexture() {
   c.width = 512;
   c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#e9edf2';
+  g.fillStyle = '#143878';
   g.fillRect(0, 0, 512, 128);
   g.strokeStyle = '#606b78';
   g.lineWidth = 5;
   g.strokeRect(3, 3, 506, 122);
   // Bold dark-navy SDD letters + dynamic blue swoosh arc ')'
-  g.fillStyle = '#12396b';
+  g.fillStyle = '#ffffff';
   g.font = '900 74px Arial';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -413,9 +414,13 @@ function placeOnLoop(obj, s, perp, faceRoad = true) {
 function createLoopChunkStreamer(chunkArc = 120, fwdRange = 480, rearRange = 185) {
   const numChunks = Math.ceil(LOOP_LEN / chunkArc);
   const chunks = [];
+  const frustum = new THREE.Frustum(), vp = new THREE.Matrix4();
   for (let i = 0; i < numChunks; i++) {
     const g = new THREE.Group();
     g.userData.centerS = (i + 0.5) * (LOOP_LEN / numChunks);
+    const center = sampleLoop(g.userData.centerS);
+    // Half the road arc plus allowance for setbacks, roofs and later-loaded models.
+    g.userData.bound = new THREE.Sphere(new THREE.Vector3(center.x, 10, center.z), chunkArc / 2 + 85);
     chunks.push(g);
   }
   return {
@@ -436,9 +441,14 @@ function createLoopChunkStreamer(chunkArc = 120, fwdRange = 480, rearRange = 185
       const scale = qualityTier === 0 ? 1.0 : qualityTier === 1 ? 0.88 : 0.76;
       const maxF = fwdRange * scale;
       const maxB = rearRange * scale;
+      const view = !camInfo?.keepRearForMirrors && camInfo?.camera;
+      if (view) {
+        view.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(vp.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
+      }
       for (const c of chunks) {
         const ds = loopDeltaS(proj.s, c.userData.centerS) * dirSign;
-        c.visible = ds >= -maxB && ds <= maxF;
+        c.visible = ds >= -maxB && ds <= maxF && (!view || frustum.intersectsSphere(c.userData.bound));
       }
     },
   };
@@ -531,7 +541,7 @@ function buildCourtyardSlab(sCenter, sSpan, depthOut, material, y = 0.009, tileS
     uv.push(0, (i / segs) * tileScale, 3.2, (i / segs) * tileScale);
     if (i < segs) {
       const a = i * 2;
-      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -554,18 +564,31 @@ function buildSculptedCommercialBuilding({
   height = 13.8,
   depth = 10.5,
   tint = 0xffffff,
+  v3Facade = false,
+  emissiveIntensity = null,
+  nightEmissive = null,
 }) {
   const g = new THREE.Group();
-  const facadeMat = loadTangerangPbrMaterial(facadeFolder, 1, 1, {
-    roughness: 0.72,
-    tint,
-    hasEmissive: true,
-    emissiveIntensity: 0.26,
-    nightEmissive: 1.2,
-  });
+  const facadeMat = v3Facade
+    ? loadV3PbrMaterial(facadeFolder, 1, 1, {
+        roughness: 0.65,
+        tint,
+        hasEmissive: true,
+        emissiveIntensity: emissiveIntensity ?? 0.85,
+        nightEmissive: nightEmissive ?? 1.4,
+      })
+    : loadTangerangPbrMaterial(facadeFolder, 1, 1, {
+        roughness: 0.72,
+        tint,
+        hasEmissive: true,
+        emissiveIntensity: emissiveIntensity ?? 0.26,
+        nightEmissive: nightEmissive ?? 1.2,
+      });
   const sideMat = loadTangerangPbrMaterial('concrete_wall', 2, 2, { roughness: 0.88, tint: 0xdce0e5 });
   const roofMat = loadTangerangPbrMaterial('roof_metal', 3, 2, { roughness: 0.55, metalness: 0.55 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.42, metalness: 0.35 });
+  const trimMat = v3Facade
+    ? loadV3PbrMaterial('building_edge_trim', 2, 1, { roughness: 0.70, metalness: 0.05 })
+    : new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.42, metalness: 0.35 });
 
   // Main multi-material architectural mass (front PBR facade, concrete sides/back, metal roof)
   const core = new THREE.Mesh(
@@ -577,27 +600,55 @@ function buildSculptedCommercialBuilding({
   core.receiveShadow = true;
   g.add(core);
 
-  // Rounded architectural corner pilasters & floor spandrel ledges so silhouette is never a plain box!
+  // Architectural depth: corner pilasters, vertical louver fins, spandrel ledges, stepped parapet & rooftop details
   for (const px of [-width * 0.5, 0, width * 0.5]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, height + 0.35, 12), trimMat);
-    col.position.set(px, (height + 0.35) * 0.5, 0.08);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, height + 0.55, 10), trimMat);
+    col.position.set(px, (height + 0.55) * 0.5, 0.14);
     g.add(col);
   }
-  for (const ly of [3.6, height * 0.55, height + 0.18]) {
-    const ledge = new THREE.Mesh(new THREE.BoxGeometry(width + 0.55, 0.32, 0.65), trimMat);
-    ledge.position.set(0, ly, 0.14);
+  const finCount = Math.max(3, Math.floor(width / 4.2));
+  const finGeo = new THREE.BoxGeometry(0.22, height * 0.72, 0.42);
+  for (let i = 1; i < finCount; i++) {
+    const fx = -width * 0.5 + (width * i) / finCount;
+    if (Math.abs(fx) < 0.8) continue;
+    const fin = new THREE.Mesh(finGeo, trimMat);
+    fin.position.set(fx, height * 0.54, 0.18);
+    g.add(fin);
+  }
+  for (const ly of [3.7, height * 0.55, height + 0.18, height + 0.88]) {
+    const extraW = ly > height ? 0.75 : 0.55;
+    const ledge = new THREE.Mesh(new THREE.BoxGeometry(width + extraW, ly > height ? 0.42 : 0.32, 0.72), trimMat);
+    ledge.position.set(0, ly, 0.16);
     g.add(ledge);
   }
-  // Curved entrance canopy + rooftop elevator/HVAC crown
+  // Recessed stepped rooftop parapet crown + HVAC penthouse + Indonesian water tank (toren) & antenna
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(width + 0.4, 0.75, depth + 0.4), trimMat);
+  parapet.position.set(0, height + 0.5, -depth * 0.5);
   const canopy = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.4, 2.4, width * 0.52, 14, 1, false, 0, Math.PI * 0.5),
+    new THREE.BoxGeometry(width * 0.72, 0.28, 2.2),
     trimMat
   );
-  canopy.rotation.z = Math.PI / 2;
-  canopy.position.set(0, 3.2, 0.1);
-  const hvac = new THREE.Mesh(new THREE.BoxGeometry(width * 0.34, 1.45, depth * 0.38), sideMat);
-  hvac.position.set(width * 0.16, height + 0.72, -depth * 0.45);
-  g.add(canopy, hvac);
+  canopy.position.set(0, 3.65, 1.05);
+  const postGeo = new THREE.CylinderGeometry(0.11, 0.12, 3.65, 8);
+  for (const cx of [-width * 0.31, width * 0.31]) {
+    const post = new THREE.Mesh(postGeo, trimMat);
+    post.position.set(cx, 1.82, 1.92);
+    g.add(post);
+  }
+  const hvac = new THREE.Mesh(new THREE.BoxGeometry(width * 0.34, 1.75, depth * 0.38), sideMat);
+  hvac.position.set(width * 0.16, height + 1.2, -depth * 0.45);
+  const tankMat = new THREE.MeshStandardMaterial({ color: 0x1a68b5, roughness: 0.45, metalness: 0.12 });
+  const toren = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 1.55, 10), tankMat);
+  toren.position.set(-width * 0.24, height + 1.55, -depth * 0.38);
+  // Exterior AC condenser units along side wall for authentic Jakarta street detail
+  const acMat = new THREE.MeshStandardMaterial({ color: 0xe2e6eb, roughness: 0.6, metalness: 0.15 });
+  const acGeo = new THREE.BoxGeometry(0.45, 0.62, 0.88);
+  for (let ai = 0; ai < 2; ai++) {
+    const ac = new THREE.Mesh(acGeo, acMat);
+    ac.position.set(width * 0.5 + 0.22, 4.8 + ai * 3.4, -depth * 0.26);
+    g.add(ac);
+  }
+  g.add(parapet, canopy, hvac, toren);
 
   return enableMirrorLayer(g);
 }
@@ -634,7 +685,7 @@ function createCleanKanstinMaterial(normalMap = null) {
 }
 
 function sddBay(offset, yaw) {
-  const p = loopPointAt(S_SDD, -17.5);
+  const p = loopPointAt(S_SDD, -23);
   return { x: p.x + offset * p.tx, z: p.z + offset * p.tz, a: p.yaw + yaw, y: 0 };
 }
 
@@ -866,15 +917,12 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
   const streamer = createLoopChunkStreamer(120, 480, 185);
 
   // 1. Expansive Urban Grass/Earth Ground Plane (Layer 3 mirror-enabled)
-  const grassMat = new THREE.MeshStandardMaterial({
-    map: pbr?.grassMap ? pbr.grassMap.clone() : null,
-    normalMap: pbr?.grassNormal || null,
-    roughness: 0.96,
+  const grassMat = loadV3PbrMaterial('grass_ground', 140, 140, {
+    roughness: 0.95,
+    metalness: 0.0,
+    normalScale: 0.9,
+    envMapIntensity: 0.2,
   });
-  if (grassMat.map) {
-    grassMat.map.repeat.set(100, 100);
-    grassMat.map.needsUpdate = true;
-  }
   const worldGround = new THREE.Mesh(new THREE.PlaneGeometry(1750, 1450), grassMat);
   worldGround.rotation.x = -Math.PI / 2;
   worldGround.position.set(150, -0.05, -25);
@@ -882,18 +930,34 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
   worldGround.layers.enable(3);
   grp.add(worldGround);
 
-  // 2. Photoreal Road Materials from Google Drive Asset Pack (road_raya_tangerang, asphalt_road, road_komplek, sidewalk_paving)
-  const aspMat = loadTangerangPbrMaterial('road_raya_tangerang', 1, 1, {
-    roughness: 0.88,
-    normalScale: 0.45,
+  // 2. Photoreal Streak-Free Weathered Jakarta Asphalt + Yellow Tactile Sidewalk
+  const aspMat = pbr?.corridorRoadMap
+    ? new THREE.MeshStandardMaterial({
+        map: pbr.corridorRoadMap,
+        normalMap: pbr.corridorRoadNormal || pbr.asphaltNormal || null,
+        normalScale: new THREE.Vector2(0.7, 0.7),
+        roughnessMap: pbr.corridorRoadRough || null,
+        roughness: 0.94,
+        metalness: 0.0,
+        envMapIntensity: 0.22,
+      })
+    : loadV3PbrMaterial('road_raya_tangerang', 1, 1, {
+        roughness: 0.96,
+        metalness: 0.0,
+        normalScale: 0.75,
+        envMapIntensity: 0.22,
+      });
+  const lotAspMat = loadV3PbrMaterial('road_asphalt_fixed', 1, 1, {
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.65,
+    envMapIntensity: 0.22,
   });
-  const lotAspMat = loadTangerangPbrMaterial('asphalt_road', 2, 2, {
-    roughness: 0.90,
-    normalScale: 0.4,
-  });
-  const komplekRoadMat = loadTangerangPbrMaterial('road_komplek', 1, 1, {
-    roughness: 0.91,
-    normalScale: 0.55,
+  const komplekRoadMat = loadV3PbrMaterial('road_komplek_fixed', 1, 1, {
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.75,
+    envMapIntensity: 0.22,
   });
   const pavMat = loadTangerangPbrMaterial('sidewalk_paving', 2, 1, {
     roughness: 0.86,
@@ -923,7 +987,15 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
   }
 
   // 3. Smooth Continuous Spline-Extruded Tactile Sidewalks + Crisp 1:1 Black/White Kanstin Curbs (Point 8 — ZERO blocky staircases!)
-  const swMat = loadTangerangPbrMaterial('sidewalk_paving', 1, 1, { roughness: 0.88, normalScale: 0.55 });
+  const swMat = pbr?.sidewalkMap
+    ? new THREE.MeshStandardMaterial({
+        map: pbr.sidewalkMap,
+        normalMap: pbr.sidewalkNormal || null,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.90,
+        metalness: 0.0,
+      })
+    : loadV3PbrMaterial('sidewalk_curb', 1, 1, { roughness: 0.90, metalness: 0.0, normalScale: 0.75 });
   const kanstinMat = createCleanKanstinMaterial(pbr?.kanstinNormal || null);
 
   // Outer right sidewalk: 100% continuous smooth ribbon around the entire 2.46 km loop!
@@ -1086,10 +1158,65 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
   jpoGrp.rotation.y = jpoPt.yaw;
   streamer.getChunk(S_JPO).add(jpoGrp);
 
-  const rsud = enableMirrorLayer(createPhotoReliefFacade({
-    url: './textures/refs/rsud_budhiasih.jpg',
-    width: 36, height: 23, depth: 13, relief: 0.72, bodyColor: 0xc8d0d8,
-  }));
+  function frontage(group, title, w, h, accent, z=0.6, vertical=false) {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.78, 1.9),
+      new THREE.MeshStandardMaterial({map: makeSignTexture([title], accent, '#ffffff', 768, 96)}));
+    sign.position.set(0,h-0.8,z+0.12);
+    group.add(sign);
+    const trim = new THREE.MeshStandardMaterial({color:accent});
+    for (let i=1;i<=4;i++) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(vertical ? 0.48 : w,vertical ? h-3 : 0.26,0.28),trim);
+      bar.position.set(vertical ? (i-2.5)*w/4 : 0,vertical ? (h-3)/2 : i*(h-3)/5,z);
+      group.add(bar);
+    }
+  }
+  function streetLandmark(title,s,perp,w,h,accent,vertical) {
+    const g = buildSculptedCommercialBuilding({facadeFolder:'glass_curtain',width:w,height:h,depth:11});
+    frontage(g,title,w,h,accent,0.6,vertical);
+    placeOnLoop(g,s,perp);
+    streamer.getChunk(s).add(g);
+    return g;
+  }
+  // v3 Photorealistic Corridor Landmarks (1 tile = 1 full facade, emissive bloom + building_edge_trim parapet)
+  const astraBldg = buildSculptedCommercialBuilding({
+    facadeFolder: 'astra_motor_facade',
+    v3Facade: true,
+    width: 26,
+    height: 16,
+    depth: 11,
+    emissiveIntensity: 0.85,
+    nightEmissive: 1.35,
+  });
+  placeOnLoop(astraBldg, S_RSUD, -23);
+  streamer.getChunk(S_RSUD).add(astraBldg);
+
+  const binawanBldg = buildSculptedCommercialBuilding({
+    facadeFolder: 'binawan_facade',
+    v3Facade: true,
+    width: 28,
+    height: 19,
+    depth: 12,
+    emissiveIntensity: 0.85,
+    nightEmissive: 1.35,
+  });
+  placeOnLoop(binawanBldg, S_RSUD - 52, 25);
+  streamer.getChunk(S_RSUD - 52).add(binawanBldg);
+
+  streetLandmark('BINAWAN TRAINING CENTER', S_RSUD - 78, 28, 17, 21, '#45596b', true);
+
+  const rsud = buildSculptedCommercialBuilding({
+    facadeFolder: 'rs_budi_asih_facade',
+    v3Facade: true,
+    width: 30,
+    height: 22,
+    depth: 13,
+    emissiveIntensity: 0.90,
+    nightEmissive: 1.40,
+  });
+  const wallFenceMat = loadV3PbrMaterial('wall_fence', 2, 1, { roughness: 0.80, metalness: 0.10 });
+  const rsudFence = new THREE.Mesh(new THREE.BoxGeometry(30, 1.8, 0.35), wallFenceMat);
+  rsudFence.position.set(0, 0.9, 2.2);
+  rsud.add(rsudFence);
   placeOnLoop(rsud, S_RSUD, 19.0);
   streamer.getChunk(S_RSUD).add(rsud);
 
@@ -1101,8 +1228,8 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
   //     - Left neighbor (neighbor_left_facade), right neighbor (neighbor_right_facade), across street (across_street_facade)!
   // ============================================================================
   grp.add(
-    buildCourtyardSlab(S_SDD, 46, 25.0, pavMat, 0.01, 5.5),
-    buildEntryChevronSign(S_SDD, -9.8, '↙ PT SWADHARMA DUTA DATA · 262')
+    buildCourtyardSlab(S_SDD, 46, 31.5, pavMat, 0.01, 5.5),
+    buildEntryChevronSign(S_SDD + 14, -9.8, '↙ PT SWADHARMA DUTA DATA · 262')
   );
 
   const sddCompound = new THREE.Group();
@@ -1203,8 +1330,14 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
   }
 
   sddCompound.add(sddCrownLogo, sddDoorPlaque, guardHouse, guardRoof, guardWin, gPostL, blueArrowSign, signLeg, redBooth);
+  // Leave the central approach open from the curb to the mission bay.
+  for (const side of [-1, 1]) {
+    const fence = new THREE.Mesh(new THREE.BoxGeometry(9,0.72,0.35), sddSideMat);
+    fence.position.set(side * 11,0.36,24);
+    sddCompound.add(fence, buildOrganicTropicalTree(side * 16,0,22,0.9,side+3));
+  }
   enableMirrorLayer(sddCompound);
-  placeOnLoop(sddCompound, S_SDD, -30.0);
+  placeOnLoop(sddCompound, S_SDD, -37);
   streamer.getChunk(S_SDD).add(sddCompound);
 
   // Flanking Neighbors & Across-Street Commercial Buildings around SDD (per MAP-LAYOUT.md!)
@@ -1216,9 +1349,17 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
   placeOnLoop(sddRightNeighbor, wrapLoopS(S_SDD + 34), -19.2);
   streamer.getChunk(S_SDD + 34).add(sddRightNeighbor);
 
-  const sddAcross1 = buildSculptedCommercialBuilding({ facadeFolder: 'across_street_facade', width: 21.0, height: 13.6, depth: 11 });
-  placeOnLoop(sddAcross1, S_SDD, 19.4);
-  streamer.getChunk(S_SDD).add(sddAcross1);
+  const azkoBldg = buildSculptedCommercialBuilding({
+    facadeFolder: 'azko_facade',
+    v3Facade: true,
+    width: 24,
+    height: 17,
+    depth: 11,
+    emissiveIntensity: 0.90,
+    nightEmissive: 1.45,
+  });
+  placeOnLoop(azkoBldg, S_SDD, 26);
+  streamer.getChunk(S_SDD).add(azkoBldg);
 
   // (D) Gang Perumahan Cipondoh Makmur (Directly connected after SDD!)
   //     Houses set back cleanly at perp = +-11.2m -> fence at +-7.2m (1.8m clear outside +-5.4m road!)
@@ -1415,8 +1556,9 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
       if (testPt.x > -40 && testPt.x < 38 && testPt.z > -30 && testPt.z < 30) continue;
       if (side < 0 && isLeftGapAtS(s, 15)) continue;
       // Skip spots already occupied by custom hero landmarks
-      if (side < 0 && Math.abs(loopDeltaS(s, S_SDD)) < 48) continue;
+      if (side < 0 && (Math.abs(loopDeltaS(s,S_RSUD)) < 26 || Math.abs(loopDeltaS(s, S_SDD)) < 48)) continue;
       if (side > 0 && (
+        Math.abs(loopDeltaS(s, S_RSUD - 65)) < 28 ||
         Math.abs(loopDeltaS(s, S_RSUD)) < 26 ||
         Math.abs(loopDeltaS(s, S_PGC_GATE + 24)) < 30 ||
         Math.abs(loopDeltaS(s, S_SDD)) < 20 ||
@@ -1690,22 +1832,225 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
     inTrafficJam: false,
     aheadClearForPlayer: true,
     nearbySlowCount: 0,
+    crossedRed: false,
+    waitingAtRedLight: false,
   };
 
-  const signalS = wrapLoopS(S_PGC_GATE + 12);
-  const signal = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,4,8), new THREE.MeshStandardMaterial({color:0x444444}));
-  pole.position.y = 2;
-  signal.add(pole);
-  const lamps = [0,1].map(i => {
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.30,10,8), new THREE.MeshBasicMaterial());
-    lamp.position.y = 4.4 - i * 0.62;
-    signal.add(lamp);
-    return lamp;
-  });
-  placeOnLoop(signal, signalS, -roadHalfWidthAtS(signalS)-0.5);
-  streamer.getChunk(signalS).add(signal);
-  let lastSignalGap = null;
+  // ============================================================================
+  // 4 INDONESIAN APILL TRAFFIC LIGHT INTERSECTIONS (Randomized Red/Yellow/Green)
+  // ============================================================================
+  const tlPoleMat = new THREE.MeshStandardMaterial({ color: 0x353b42, roughness: 0.55, metalness: 0.55 });
+  const tlBandMat = new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.6 });
+  const tlBoxMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.72, metalness: 0.25 });
+  const tlStripeMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -3 });
+
+  const TL_RED_ON = new THREE.Color(4.2, 0.14, 0.08);
+  const TL_RED_OFF = new THREE.Color(0x280c0a);
+  const TL_YEL_ON = new THREE.Color(3.8, 2.35, 0.1);
+  const TL_YEL_OFF = new THREE.Color(0x2a2008);
+  const TL_GRN_ON = new THREE.Color(0.14, 3.6, 0.48);
+  const TL_GRN_OFF = new THREE.Color(0x0b2514);
+
+  function buildApiHead(redMat, yelMat, grnMat) {
+    const head = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.44, 1.24, 0.34), tlBoxMat);
+    head.add(box);
+    const mats = [redMat, yelMat, grnMat];
+    for (let i = 0; i < 3; i++) {
+      const ly = 0.38 - i * 0.38;
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.135, 14), mats[i]);
+      lens.position.set(0, ly, 0.175);
+      head.add(lens);
+      const visor = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.15, 0.18, 12, 1, true, -Math.PI * 0.5, Math.PI),
+        tlBoxMat
+      );
+      visor.rotation.x = Math.PI * 0.5;
+      visor.rotation.z = Math.PI * 0.5;
+      visor.position.set(0, ly + 0.02, 0.25);
+      head.add(visor);
+    }
+    return head;
+  }
+
+  function createTrafficLightIntersection(id, name, sAnchor) {
+    const hw = roadHalfWidthAtS(sAnchor);
+    const redMat = new THREE.MeshBasicMaterial({ color: TL_GRN_OFF.clone(), toneMapped: false });
+    const yelMat = new THREE.MeshBasicMaterial({ color: TL_YEL_OFF.clone(), toneMapped: false });
+    const grnMat = new THREE.MeshBasicMaterial({ color: TL_GRN_ON.clone(), toneMapped: false });
+
+    const tlGroup = new THREE.Group();
+    for (const dir of [1, -1]) {
+      const poleLat = dir > 0 ? -(hw + 0.55) : (hw + 0.55);
+      const gantry = new THREE.Group();
+
+      // Main vertical pole + yellow/black reflective safety band
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 5.9, 10), tlPoleMat);
+      pole.position.y = 2.95;
+      gantry.add(pole);
+      for (const by of [0.55, 1.05]) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.22, 10), tlBandMat);
+        band.position.y = by;
+        gantry.add(band);
+      }
+
+      // Cantilever arm extending over the traffic lanes
+      const armLen = Math.min(5.8, hw * 0.58);
+      const armDir = dir > 0 ? 1 : -1;
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, armLen, 8), tlPoleMat);
+      arm.rotation.z = Math.PI * 0.5;
+      arm.position.set(armDir * armLen * 0.5, 5.55, 0);
+      gantry.add(arm);
+
+      // Overhead signal head + secondary lower pole head facing oncoming traffic
+      // Facing dir=+1 traffic (moving -Z in local placeOnLoop frame) means lenses point +Z (default head front)
+      // Facing dir=-1 traffic (moving +Z in local frame) means rotate head by PI around Y
+      const faceYaw = dir > 0 ? 0 : Math.PI;
+      const overheadHead = buildApiHead(redMat, yelMat, grnMat);
+      overheadHead.position.set(armDir * (armLen - 0.8), 5.35, 0);
+      overheadHead.rotation.y = faceYaw;
+      gantry.add(overheadHead);
+
+      const sideHead = buildApiHead(redMat, yelMat, grnMat);
+      sideHead.position.set(armDir * 0.36, 3.65, 0);
+      sideHead.rotation.y = faceYaw;
+      gantry.add(sideHead);
+
+      placeOnLoop(gantry, sAnchor, poleLat);
+      tlGroup.add(gantry);
+    }
+
+    // Crisp white stop lines (both directions) & zebra crossing at sAnchor
+    const stopLinePlus = new THREE.Mesh(new THREE.PlaneGeometry(hw - 0.7, 0.58), tlStripeMat);
+    stopLinePlus.rotation.x = -Math.PI * 0.5;
+    placeOnLoop(stopLinePlus, wrapLoopS(sAnchor - 3.2), -(hw * 0.5 + 0.15));
+    stopLinePlus.position.y = 0.032;
+    tlGroup.add(stopLinePlus);
+
+    const stopLineMinus = new THREE.Mesh(new THREE.PlaneGeometry(hw - 0.7, 0.58), tlStripeMat);
+    stopLineMinus.rotation.x = -Math.PI * 0.5;
+    placeOnLoop(stopLineMinus, wrapLoopS(sAnchor + 3.2), hw * 0.5 + 0.15);
+    stopLineMinus.position.y = 0.032;
+    tlGroup.add(stopLineMinus);
+
+    const zebraCount = Math.max(6, Math.floor((hw * 2 - 1.2) / 1.35));
+    for (let zi = 0; zi < zebraCount; zi++) {
+      const zLat = -(hw - 1.0) + (zi / (zebraCount - 1)) * (hw * 2 - 2.0);
+      if (Math.abs(zLat) < 0.55) continue;
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 2.75), tlStripeMat);
+      bar.rotation.x = -Math.PI * 0.5;
+      placeOnLoop(bar, sAnchor, zLat);
+      bar.position.y = 0.03;
+      tlGroup.add(bar);
+    }
+
+    // Enable Layer 3 so traffic lights are visible in POV rear/side mirrors
+    tlGroup.traverse((obj) => { if (obj.isMesh) obj.layers.enable(3); });
+    streamer.getChunk(sAnchor).add(tlGroup);
+
+    const initRed = Math.random() < 0.5;
+    const tl = {
+      id,
+      name,
+      s: sAnchor,
+      stopSPlus: wrapLoopS(sAnchor - 3.4),
+      stopSMinus: wrapLoopS(sAnchor + 3.4),
+      state: initRed ? 'red' : 'green',
+      lastVisualState: '',
+      timer: 7 + Math.random() * 6,
+      greenDur: 13 + Math.random() * 7,
+      yellowDur: 2.5,
+      redDur: 9 + Math.random() * 5,
+      playerApproachSeeded: false,
+      lastPlayerGapPlus: null,
+      lastPlayerGapMinus: null,
+      redMat,
+      yelMat,
+      grnMat,
+    };
+    return tl;
+  }
+
+  const trafficLights = [
+    createTrafficLightIntersection('tl_jpo', 'Simpang JPO Dewi Sartika', wrapLoopS(S_JPO - 18)),
+    createTrafficLightIntersection('tl_rsud', 'Simpang RSUD Budhi Asih', wrapLoopS(S_RSUD + 14)),
+    createTrafficLightIntersection('tl_cikokol', 'Simpang Cikokol Hasyim Ashari', wrapLoopS(S_PARALEL - 38)),
+    createTrafficLightIntersection('tl_arteri', 'Simpang Jalan Raya Arteri', wrapLoopS(S_HWY_START + 22)),
+  ];
+
+  function syncTrafficLightVisuals(tl) {
+    if (tl.lastVisualState === tl.state) return;
+    tl.lastVisualState = tl.state;
+    tl.redMat.color.copy(tl.state === 'red' ? TL_RED_ON : TL_RED_OFF);
+    tl.yelMat.color.copy(tl.state === 'yellow' ? TL_YEL_ON : TL_YEL_OFF);
+    tl.grnMat.color.copy(tl.state === 'green' ? TL_GRN_ON : TL_GRN_OFF);
+  }
+  trafficLights.forEach(syncTrafficLightVisuals);
+
+  function stepTrafficLights(cdt, playerProj, inParkingLot) {
+    interactionReport.crossedRed = false;
+    interactionReport.waitingAtRedLight = false;
+
+    for (const tl of trafficLights) {
+      tl.timer -= cdt;
+      if (tl.timer <= 0) {
+        if (tl.state === 'green') {
+          tl.state = 'yellow';
+          tl.timer = tl.yellowDur;
+        } else if (tl.state === 'yellow') {
+          tl.state = 'red';
+          tl.redDur = 9 + Math.random() * 5;
+          tl.timer = tl.redDur;
+        } else {
+          tl.state = 'green';
+          tl.greenDur = 13 + Math.random() * 7;
+          tl.timer = tl.greenDur;
+        }
+      }
+
+      if (playerProj && !inParkingLot) {
+        const onPlusSide = playerProj.perp < 0;
+        const dAhead = onPlusSide
+          ? loopDeltaS(playerProj.s, tl.stopSPlus)
+          : -loopDeltaS(playerProj.s, tl.stopSMinus);
+
+        // Randomize Red vs Green as player approaches a fresh traffic light (55m..105m away)
+        if (dAhead > 55 && dAhead < 105 && !tl.playerApproachSeeded) {
+          tl.playerApproachSeeded = true;
+          if (Math.random() < 0.52) {
+            tl.state = 'red';
+            tl.timer = 7.5 + Math.random() * 5.5;
+          } else {
+            tl.state = 'green';
+            tl.timer = 11 + Math.random() * 7;
+          }
+        } else if (dAhead < -30 || dAhead > 140) {
+          tl.playerApproachSeeded = false;
+        }
+
+        if (tl.state === 'red' && dAhead > -1.5 && dAhead < 32) {
+          interactionReport.waitingAtRedLight = true;
+        }
+
+        const prevGap = onPlusSide ? tl.lastPlayerGapPlus : tl.lastPlayerGapMinus;
+        if (tl.state === 'red' && prevGap !== null && prevGap > 0 && prevGap < 4.5 && dAhead <= 0 && dAhead > -4.5) {
+          interactionReport.crossedRed = true;
+        }
+        if (onPlusSide) {
+          tl.lastPlayerGapPlus = dAhead;
+          tl.lastPlayerGapMinus = null;
+        } else {
+          tl.lastPlayerGapMinus = dAhead;
+          tl.lastPlayerGapPlus = null;
+        }
+      } else {
+        tl.lastPlayerGapPlus = null;
+        tl.lastPlayerGapMinus = null;
+      }
+
+      syncTrafficLightVisuals(tl);
+    }
+  }
   function stepClosedLoopTraffic(dt, playerState, tSec = 0) {
     const cdt = Math.min(0.05, Math.max(0, dt));
     if (cdt <= 0) return;
@@ -1748,38 +2093,50 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
     interactionReport.scooterSqueezeDist = Infinity;
     interactionReport.playerPerp = playerProj ? playerProj.perp : -4.8;
     interactionReport.playerInParkingLot = inParkingLot;
-    const red = tSec % 30 < 8;
-    lamps[0].material.color.setHex(red ? 0xff2514 : 0x421610);
-    lamps[1].material.color.setHex(red ? 0x123720 : 0x19ed59);
-    const gap = playerProj && !inParkingLot && playerProj.perp < 0 ? loopDeltaS(playerProj.s, signalS) : null;
-    interactionReport.crossedRed = red && gap !== null && gap <= 0 && gap > -3 && lastSignalGap > 0 && lastSignalGap < 3;
-    lastSignalGap = gap;
+    stepTrafficLights(cdt, playerProj, inParkingLot);
     interactionReport.blockedWaitSec = 0;
     interactionReport.playerLateralVel = playerLatVel;
     let nearbySlowCount = 0;
     let aheadClearForPlayer = true;
 
     for (const ag of trafficAgents) {
-      // Decay any crash knockback impulse smoothly
-      if (ag.stunTimer > 0 || Math.abs(ag.knockVX) > 0.01 || Math.abs(ag.knockVZ) > 0.01 || Math.abs(ag.knockYawVel) > 0.01) {
+      // Decay crash knockback & smoothly return struck vehicle to exact default lane + forward heading!
+      const hasKnock =
+        ag.stunTimer > 0 ||
+        Math.abs(ag.knockVX) > 0.004 ||
+        Math.abs(ag.knockVZ) > 0.004 ||
+        Math.abs(ag.knockYawVel) > 0.004 ||
+        Math.abs(ag.knockX) > 0.004 ||
+        Math.abs(ag.knockZ) > 0.004 ||
+        Math.abs(ag.knockYaw) > 0.004;
+      if (hasKnock) {
         ag.stunTimer = Math.max(0, ag.stunTimer - cdt);
         ag.knockX += ag.knockVX * cdt;
         ag.knockZ += ag.knockVZ * cdt;
         ag.knockYaw += ag.knockYawVel * cdt;
-        const damp = Math.exp(-4.2 * cdt);
+        while (ag.knockYaw > Math.PI) ag.knockYaw -= Math.PI * 2;
+        while (ag.knockYaw < -Math.PI) ag.knockYaw += Math.PI * 2;
+        const damp = Math.exp(-5.0 * cdt);
         ag.knockVX *= damp;
         ag.knockVZ *= damp;
         ag.knockYawVel *= damp;
-        if (ag.stunTimer <= 0) {
-          const rec = Math.exp(-2.2 * cdt);
-          ag.knockX *= rec;
-          ag.knockZ *= rec;
-          ag.knockYaw *= rec;
-        } else {
-          ag.v = Math.max(0, ag.v - 8 * cdt);
+        if (Math.abs(ag.knockVX) < 0.005) ag.knockVX = 0;
+        if (Math.abs(ag.knockVZ) < 0.005) ag.knockVZ = 0;
+        if (Math.abs(ag.knockYawVel) < 0.005) ag.knockYawVel = 0;
+
+        if (ag.stunTimer > 0) {
+          ag.v = Math.max(0, ag.v - 9.0 * cdt);
           syncAgentWorldPose(ag);
           continue;
         }
+
+        const rec = Math.exp(-4.6 * cdt);
+        ag.knockX *= rec;
+        ag.knockZ *= rec;
+        ag.knockYaw *= rec;
+        if (Math.abs(ag.knockX) < 0.01) ag.knockX = 0;
+        if (Math.abs(ag.knockZ) < 0.01) ag.knockZ = 0;
+        if (Math.abs(ag.knockYaw) < 0.01) ag.knockYaw = 0;
       }
 
       // Arterial-only multi-lane vehicles NEVER enter the narrow Cipondoh alley and NEVER jump lanes or teleport near the player!
@@ -1947,10 +2304,16 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
         }
       }
 
-      const signalGap = loopDeltaS(ag.s, signalS) - ag.prof.len / 2;
-      if (red && ag.dir > 0 && signalGap > 0 && signalGap < 48 && signalGap < bestGap) {
-        bestGap = signalGap;
-        leaderV = 0;
+      // Obey all 4 randomized APILL traffic lights (both directions queue cleanly on Red, drive on Green!)
+      for (const tl of trafficLights) {
+        if (tl.state === 'green') continue;
+        const stopS = ag.dir > 0 ? tl.stopSPlus : tl.stopSMinus;
+        const sigGap = loopDeltaS(ag.s, stopS) * ag.dir - ag.prof.len * 0.5;
+        const mustStop = tl.state === 'red' ? (sigGap > -0.4 && sigGap < 52) : (sigGap > 7.5 && sigGap < 48);
+        if (mustStop && sigGap < bestGap) {
+          bestGap = Math.max(0, sigGap);
+          leaderV = 0;
+        }
       }
       const localV0 = inAlley ? Math.min(ag.v0, 6.2) : ag.v0;
       const rawAcc = computeIdmAcceleration(ag.v, Math.max(0.2, localV0), bestGap, ag.v - leaderV, ag.prof);
@@ -2014,23 +2377,28 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
     getTrafficInteractionReport() {
       return interactionReport;
     },
-    applyImpactToNearestAgent(px, pz, impVX, impVZ, yawSpin = 0) {
+    applyImpactToNearestAgent(px, pz, impVX, impVZ, yawSpin = 0, agentId = null) {
       let bestAg = null;
       let bestD = 7.2;
       for (const ag of trafficAgents) {
         if (!ag.mesh) continue;
         const d = Math.hypot(ag.mesh.position.x - px, ag.mesh.position.z - pz);
-        if (d < bestD) {
+        if (ag.id === agentId || (agentId == null && d < bestD)) {
           bestD = d;
           bestAg = ag;
         }
       }
       if (bestAg) {
         const massScale = bestAg.prof.isScooter ? 1.45 : 0.88;
-        bestAg.knockVX += impVX * massScale;
-        bestAg.knockVZ += impVZ * massScale;
-        bestAg.knockYawVel += yawSpin * massScale;
-        bestAg.stunTimer = 1.35;
+        const dx = bestAg.mesh.position.x - px, dz = bestAg.mesh.position.z - pz;
+        const d = Math.hypot(dx,dz) || 1;
+        bestAg.knockX += dx/d * 1.2;
+        bestAg.knockZ += dz/d * 1.2;
+        bestAg.knockVX += (dx/d * 4.5 + impVX * 0.28) * massScale;
+        bestAg.knockVZ += (dz/d * 4.5 + impVZ * 0.28) * massScale;
+        bestAg.knockYawVel = Math.max(-2.6, Math.min(2.6, bestAg.knockYawVel + yawSpin * massScale));
+        bestAg.stunTimer = 1.05;
+        syncAgentWorldPose(bestAg);
         return bestAg;
       }
       return null;
@@ -2116,6 +2484,7 @@ export function buildUnifiedLoopCity(pbr, managers = {}) {
           x: ax,
           z: az,
           speed: ag.v,
+          agentId: ag.id,
           hw: Math.max(0.28, ag.prof.halfW - 0.06),
           hd: Math.max(0.75, ag.prof.len * 0.5 - 0.06),
           a: ag.mesh.rotation.y,

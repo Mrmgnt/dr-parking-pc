@@ -273,6 +273,64 @@ export function loadTangerangPbrMaterial(folderName, repeatX = 1, repeatY = 1, o
   return mat;
 }
 
+/**
+ * Loads a v3 photorealistic PBR material set from ./textures/v3/<folderName>/
+ * Supports tangent-space OpenGL normals, GGX roughness, AO (uv channel 0), and emissive bloom.
+ */
+export function loadV3PbrMaterial(folderName, repeatX = 1, repeatY = 1, opts = {}) {
+  const key = `v3_${folderName}_${repeatX}_${repeatY}_${opts.roughness ?? ''}_${opts.metalness ?? ''}_${opts.envMapIntensity ?? ''}_${opts.tint ?? ''}`;
+  if (pbrSetCache.has(key)) return pbrSetCache.get(key);
+
+  if (typeof document === 'undefined') {
+    const fallback = new THREE.MeshStandardMaterial({
+      color: opts.tint ?? 0xcccccc,
+      roughness: opts.roughness ?? 0.9,
+      metalness: opts.metalness ?? 0.0,
+    });
+    pbrSetCache.set(key, fallback);
+    return fallback;
+  }
+
+  const dir = `./textures/v3/${folderName}/`;
+  const maxAniso = opts.anisotropy ?? 8;
+  const loadMap = (file, srgb = false, channel = null) => {
+    const t = texLoader.load(dir + file);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeatX, repeatY);
+    t.anisotropy = maxAniso;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    if (channel !== null) t.channel = channel;
+    return t;
+  };
+
+  const params = {
+    map: loadMap('basecolor.png', true),
+    normalMap: loadMap('normal.png', false),
+    normalScale: new THREE.Vector2(opts.normalScale ?? 1.0, opts.normalScale ?? 1.0),
+    roughnessMap: loadMap('roughness.png', false),
+    aoMap: loadMap('ao.png', false, 0),
+    aoMapIntensity: opts.aoIntensity ?? 0.55,
+    roughness: opts.roughness ?? 0.9,
+    metalness: opts.metalness ?? 0.0,
+  };
+  if (opts.envMapIntensity !== undefined) params.envMapIntensity = opts.envMapIntensity;
+  if (opts.tint) params.color = new THREE.Color(opts.tint);
+  if (opts.hasEmissive) {
+    params.emissiveMap = loadMap('emissive.png', true);
+    params.emissive = new THREE.Color(0xffffff);
+    params.emissiveIntensity = opts.emissiveIntensity ?? 0.85;
+  }
+  const mat = new THREE.MeshStandardMaterial(params);
+  if (opts.hasEmissive) {
+    registerDynamicEmissive(mat, opts.nightEmissive ?? 1.4);
+  }
+  pbrSetCache.set(key, mat);
+  return mat;
+}
+
 let _rukoWallMats = null;
 let _rukoAwningMats = null;
 function getRukoMats() {

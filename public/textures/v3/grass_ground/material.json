@@ -1,0 +1,40 @@
+{
+  "name": "grass_ground",
+  "description": "Rumput detail blade noise hijau bertekstur",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    8,
+    8
+  ],
+  "world_size_m_per_tile": [
+    6,
+    6
+  ],
+  "roughness_base": 0.95,
+  "metalness_base": 0,
+  "normal_scale_suggestion": 1.0,
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, periodic noise + wrap gradients",
+  "notes": "Repeat tinggi + anisotropy; campur warna tanah via vertex color untuk variasi.",
+  "file_sizes_bytes": {
+    "basecolor.png": 862564,
+    "normal.png": 124891,
+    "roughness.png": 22259,
+    "ao.png": 18982,
+    "height.png": 51933
+  },
+  "prototype": true,
+  "license": "Original photorealistic recreate (procedural, Muse quota); inspired by user reference illustrations, no Google imagery, no exact brand logos.",
+  "optimization": "basecolor/normal 1024, roughness/ao/height/emissive 512, PNG quantized 128 warna; konversi KTX2/WebP disarankan di build"
+}

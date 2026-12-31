@@ -887,9 +887,9 @@ playerModelGroup.traverse(function(o){ o.layers.set(2); });
    masuk POV biar tidak hitam. Gambar dibalik horizontal (UV flip)
    seperti cermin sungguhan, dan kaca di-boost 1,12x biar terang. */
 var MIRROR_DEFS=[
-  {id:"left",  w:256,h:160,fov:46,pos:[-1.08,1.18,-0.55],look:[-4.6,0.72,9.5]},
-  {id:"center",w:384,h:128,fov:36,pos:[0,1.74,0.15],     look:[0,0.62,14]},
-  {id:"right", w:256,h:160,fov:46,pos:[1.08,1.18,-0.55], look:[4.6,0.72,9.5]}
+  {id:"left",  w:384,h:240,fov:46,pos:[-1.08,1.18,-0.55],look:[-4.6,0.72,9.5]},
+  {id:"center",w:512,h:192,fov:36,pos:[0,1.74,0.15],     look:[0,0.62,14]},
+  {id:"right", w:384,h:240,fov:46,pos:[1.08,1.18,-0.55], look:[4.6,0.72,9.5]}
 ];
 var mirrors=MIRROR_DEFS.map(function(d){
   var rt=new THREE.WebGLRenderTarget(d.w,d.h,{depthBuffer:true,stencilBuffer:false});
@@ -899,7 +899,7 @@ var mirrors=MIRROR_DEFS.map(function(d){
   rt.texture.magFilter=THREE.LinearFilter;
   rt.texture.wrapS=THREE.RepeatWrapping;
   rt.texture.repeat.x=-1; /* cermin: balik horizontal */
-  var cam=new THREE.PerspectiveCamera(d.fov,d.w/d.h,0.12,145);
+  var cam=new THREE.PerspectiveCamera(d.fov,d.w/d.h,0.12,220);
   /* Dedicated Ultra-Fast Mirror Layer 3 + Player Exterior Layer 2 ONLY!
      Shows complete near-field map (ground, sidewalks, curbs, buildings, gates, parked/NPC cars) at high FPS! */
   cam.layers.set(3);
@@ -950,18 +950,13 @@ function renderNextMirror(){
   mirrorSteerPan+=(targetPan-mirrorSteerPan)*0.14;
   var slot=mirrorCursor++;
   if(qualityTier<=1){
-    /* Center mirror every frame (60Hz) + alternating/priority side mirror (30-60Hz) -> cuts POV GPU cost ~35% while staying buttery smooth! */
-    var sideIdx=(turnSignal&&turnSignal.side<0)?0:((turnSignal&&turnSignal.side>0)?2:(slot%2===0?0:2));
-    if(turnSignal&&turnSignal.side!==0 && slot%4===3) sideIdx=sideIdx===0?2:0;
-    renderMirror(mirrors[1]);
-    renderMirror(mirrors[sideIdx]);
+    /* Full 60 FPS sync for all 3 mirrors on Tier 0 & 1 so parking feels crisp & immediate! */
+    renderAllMirrors();
     return;
   }
-  var s4=slot%4;
-  var side=turnSignal.side || (Math.abs(wheelAngleDeg)>15?Math.sign(wheelAngleDeg):0);
-  var priority=side<0?0:(side>0?2:1);
-  var index=s4%2===0?priority:(s4===1?(priority+1)%3:(priority+2)%3);
-  renderMirror(mirrors[index]);
+  var s4=slot%2;
+  renderMirror(mirrors[1]);
+  renderMirror(mirrors[s4===0?0:2]);
 }
 /* indikator sein di dashboard (panah hijau berkedip).
    depthTest mati + renderOrder tinggi di mesh-nya (lihat buildCockpit):
@@ -4401,7 +4396,7 @@ function openFailOverlay(reason){
   requestRender();
   objectiveEl.textContent=(isFr?"Crash — ":"Mission failed — ")+"nabrak "+reason+".";
 }
-function fail(reason, safeBeforeHit, impactV, incoming){
+function fail(reason, safeBeforeHit, impactV, incoming, agentId){
   var signedV=(impactV!=null?impactV:carState.v)||0;
   var hitSpeed=Math.abs(signedV);
   var hitRpm=engineState.rpm||ENGINE_IDLE_RPM;
@@ -4412,6 +4407,7 @@ function fail(reason, safeBeforeHit, impactV, incoming){
     var cState=crashCtrl.triggerCrash({
       carState:carState,
       impactV:signedV,
+      agentId:agentId,
       safePose:safeBeforeHit||null,
       rpm:hitRpm,
       redline:activeCarPerf().redline,
@@ -4625,6 +4621,7 @@ function stepIndonesianRoute(dt){
   if(_cLen<0.01){ _cFx=-Math.sin(carState.a); _cFz=-Math.cos(carState.a); }
   else { _cFx/=_cLen; _cFz/=_cLen; }
   var camInf={
+    camera:camera,
     x:camera.position.x,
     z:camera.position.z,
     fx:_cFx,
@@ -4748,7 +4745,7 @@ function step(dt){
          lalu TIDAK game over — mobil langsung bisa jalan lagi dari posisi setelah terpental! */
       if(Math.abs(impactV)>0.95){
         carState.x=hx; carState.z=hz; carState.a=ha;
-        fail(hit, lastFreePose, impactV, incoming);
+        fail(hit, lastFreePose, impactV, incoming, other?.agentId);
         return;
       }else{
         carState.x=lastFreePose.x; carState.z=lastFreePose.z; carState.a=lastFreePose.a;
@@ -4756,7 +4753,7 @@ function step(dt){
       }
     }else if(Math.abs(impactV)>0.1){
       carState.x=hx; carState.z=hz; carState.a=ha;
-      fail(hit, lastFreePose, impactV, incoming);
+      fail(hit, lastFreePose, impactV, incoming, other?.agentId);
       return;
     }else{
       carState.v=0;
@@ -5717,7 +5714,8 @@ function initEnhancements(){
       grassStrips:grassStrips,
       islandParts:islandParts,
       islandTree:islandTree,
-      car:car
+      car:car,
+      onSkyLoaded:function(){ requestRender(); }
     });
   }
   if(M.createExteriorCarLights){
@@ -5781,6 +5779,7 @@ function initEnhancements(){
   }
   var timeBtn=$("timeBtn");
   if(timeBtn && postProcess){
+    timeBtn.textContent=postProcess.getPreset().label;
     timeBtn.addEventListener("click",function(){
       audio();
       var p=postProcess.cyclePreset();

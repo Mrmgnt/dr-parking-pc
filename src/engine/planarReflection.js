@@ -101,12 +101,13 @@ export function createPlanarReflectionManager() {
     opacity = 0.48,
     freq = 0.06,
     tint = 0xa8bfd4,
-    texSize = 256,
+    texSize = 512,
     customGeometry = null,
     parent = null,
     tag = 'stage',
   } = {}) {
-    texSize = Math.min(256, texSize);
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    texSize = Math.min(isDesktop ? 512 : 384, texSize);
     const geo = customGeometry || new THREE.PlaneGeometry(width, length);
     const shaderClone = {
       name: WetPuddleReflectorShader.name,

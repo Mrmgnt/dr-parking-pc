@@ -161,7 +161,7 @@ export function createVolumetricLightManager() {
       inst.setMatrixAt(i, dummy.matrix);
     });
     inst.instanceMatrix.needsUpdate = true;
-    inst.frustumCulled = false;
+    inst.computeBoundingSphere();
     groups.push(inst);
     sync();
     return inst;

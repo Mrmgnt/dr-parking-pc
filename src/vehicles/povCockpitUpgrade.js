@@ -118,55 +118,42 @@ export function solveTwoBoneIK(shoulderPos, targetPos, poleDir, L1, L2, outElbow
 function buildSkinnedDriverArm(sideSign, sleeveMat) {
   const L1 = 0.29; // upper arm length (m)
   const L2 = 0.27; // forearm length (m)
-  const handLen = 0.095;
-  const totalLen = L1 + L2 + handLen;
+  const sleeveLen = L1 + L2;
 
   const radialSegs = 14;
-  const heightSegs = 22;
-  // Cylinder along +Y from 0 to totalLen
-  const geo = new THREE.CylinderGeometry(0.036, 0.048, totalLen, radialSegs, heightSegs, false);
-  geo.translate(0, totalLen * 0.5, 0); // base at y = 0 (shoulder), tip at y = totalLen (knuckles)
+  const heightSegs = 18;
+  // Sleeve terminates cleanly at wrist (y = L1 + L2) where sculpted anatomical hand attaches!
+  const geo = new THREE.CylinderGeometry(0.031, 0.046, sleeveLen, radialSegs, heightSegs, false);
+  geo.translate(0, sleeveLen * 0.5, 0);
 
   const pos = geo.attributes.position;
   const skinIndices = [];
   const skinWeights = [];
   const colors = [];
 
-  const sleeveCol = new THREE.Color(0x1f2836); // neat dark navy/charcoal driver jacket sleeve
-  const cuffCol = new THREE.Color(0xe6ebf0);   // crisp shirt cuff at wrist
-  const skinCol = new THREE.Color(0xd69c72);   // warm Indonesian natural skin tone
+  const sleeveCol = new THREE.Color(0x1b1e23); // matte charcoal jacket sleeve matching reference
+  const cuffCol = new THREE.Color(0x282c33);   // stitched rib jacket cuff
+  const skinCol = new THREE.Color(0xd19870);   // warm Indonesian natural skin tone
 
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
     let x = pos.getX(i);
     let z = pos.getZ(i);
 
-    // Sculpt anatomical contour: muscular forearm taper, narrow wrist, wider gripping palm/fist at tip!
-    let rScale = 1.0;
-    if (y > L1 + L2 - 0.02) {
-      // Hand / Fist gripping steering wheel rim
-      const ht = (y - (L1 + L2 - 0.02)) / (handLen + 0.02);
-      const fistBulge = Math.sin(Math.min(1, ht) * Math.PI);
-      x *= 1.18 + 0.25 * fistBulge;
-      z *= 0.78 + 0.15 * fistBulge;
-    } else if (y > L1) {
-      // Forearm tapering smoothly to wrist
+    if (y > L1) {
       const ft = (y - L1) / L2;
-      rScale = 0.96 - 0.24 * ft;
+      const rScale = 0.94 - 0.16 * ft;
       x *= rScale;
-      z *= rScale;
+      z *= rScale * 0.88; // natural flatter forearm profile
     }
     pos.setXYZ(i, x, y, z);
 
-    // Vertex color transition: Jacket Sleeve -> White Cuff -> Warm Hand Skin
     let c = sleeveCol;
-    if (y > L1 + L2 - 0.005) c = skinCol;
-    else if (y > L1 + L2 - 0.026) c = cuffCol;
+    if (y > L1 + L2 - 0.015) c = skinCol;
+    else if (y > L1 + L2 - 0.052) c = cuffCol;
     colors.push(c.r, c.g, c.b);
 
-    // Smooth Linear Blend Skinning weights across Elbow (y = L1) and Wrist (y = L1 + L2)!
     const elbowBand = 0.055;
-    const wristBand = 0.035;
     if (y < L1 - elbowBand) {
       skinIndices.push(0, 1, 0, 0);
       skinWeights.push(1, 0, 0, 0);
@@ -175,17 +162,12 @@ function buildSkinnedDriverArm(sideSign, sleeveMat) {
       const w1 = t * t * (3 - 2 * t);
       skinIndices.push(0, 1, 0, 0);
       skinWeights.push(1 - w1, w1, 0, 0);
-    } else if (y < L1 + L2 - wristBand) {
+    } else if (y < L1 + L2 - 0.03) {
       skinIndices.push(1, 2, 0, 0);
       skinWeights.push(1, 0, 0, 0);
-    } else if (y < L1 + L2 + wristBand) {
-      const t = (y - (L1 + L2 - wristBand)) / (2 * wristBand);
-      const w2 = t * t * (3 - 2 * t);
-      skinIndices.push(1, 2, 0, 0);
-      skinWeights.push(1 - w2, w2, 0, 0);
     } else {
       skinIndices.push(2, 1, 0, 0);
-      skinWeights.push(1, 0, 0, 0);
+      skinWeights.push(0.85, 0.15, 0, 0);
     }
   }
 
@@ -205,6 +187,54 @@ function buildSkinnedDriverArm(sideSign, sleeveMat) {
 
   shoulderBone.add(elbowBone);
   elbowBone.add(wristBone);
+
+  // Sculpted Multi-Part Anatomical Hand (palm + 4 articulated curled fingers + opposable thumb!)
+  const handSkinMat = new THREE.MeshStandardMaterial({
+    color: 0xd19870,
+    roughness: 0.72,
+    metalness: 0.02,
+  });
+  const handGrp = new THREE.Group();
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.068, 0.026), handSkinMat);
+  palm.position.set(0, 0.034, 0.0);
+  handGrp.add(palm);
+
+  // 4 separate curled fingers wrapping naturally over the steering wheel rim
+  const fingerLens = [0.044, 0.050, 0.047, 0.038];
+  const fingerRads = [0.0085, 0.009, 0.0085, 0.0075];
+  for (let fi = 0; fi < 4; fi++) {
+    const fx = (fi - 1.5) * 0.0175 * (sideSign < 0 ? 1 : -1);
+    const fBase = new THREE.Group();
+    fBase.position.set(fx, 0.066, 0.002);
+    fBase.rotation.x = 0.52; // curl forward over rim
+    const prox = new THREE.Mesh(new THREE.CapsuleGeometry(fingerRads[fi], fingerLens[fi] * 0.55, 4, 8), handSkinMat);
+    prox.position.y = fingerLens[fi] * 0.28;
+    const dist = new THREE.Mesh(new THREE.CapsuleGeometry(fingerRads[fi] * 0.88, fingerLens[fi] * 0.45, 4, 8), handSkinMat);
+    dist.position.set(0, fingerLens[fi] * 0.62, 0.012);
+    dist.rotation.x = 0.78;
+    fBase.add(prox, dist);
+    handGrp.add(fBase);
+  }
+  // Opposable angled thumb gripping inside edge of wheel
+  const thumbGrp = new THREE.Group();
+  thumbGrp.position.set(-sideSign * 0.038, 0.026, 0.010);
+  thumbGrp.rotation.set(0.32, 0, sideSign * 0.55);
+  const thumbMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.0095, 0.036, 4, 8), handSkinMat);
+  thumbMesh.position.y = 0.02;
+  thumbGrp.add(thumbMesh);
+  handGrp.add(thumbGrp);
+
+  // Dark matte watch strap on left wrist for extra realism
+  if (sideSign < 0) {
+    const watch = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.029, 0.018, 12),
+      new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.4, metalness: 0.5 })
+    );
+    watch.position.set(0, -0.008, 0);
+    handGrp.add(watch);
+  }
+  handGrp.rotation.y = sideSign < 0 ? 0.15 : -0.15;
+  wristBone.add(handGrp);
 
   const skinnedMesh = new THREE.SkinnedMesh(geo, sleeveMat);
   const skeleton = new THREE.Skeleton([shoulderBone, elbowBone, wristBone]);
@@ -232,9 +262,10 @@ export function enhancePovCockpit(cockpit, profile) {
       if (o.geometry?.type === 'TorusGeometry' || o.material.roughness >= 0.84) {
         o.material = o.material.clone();
         o.material.normalMap = normalMap;
-        o.material.normalScale = new THREE.Vector2(0.48, 0.48);
+        o.material.normalScale = new THREE.Vector2(0.55, 0.55);
         o.material.roughnessMap = roughnessMap;
-        o.material.roughness = 0.62;
+        o.material.roughness = 0.68;
+        o.material.metalness = o.geometry?.type === 'TorusGeometry' ? 0.08 : 0.04;
         if (o.geometry && !o.geometry.attributes.tangent && o.geometry.attributes.uv && o.geometry.index) {
           try { o.geometry.computeTangents(); } catch (e) {}
         }
@@ -242,19 +273,83 @@ export function enhancePovCockpit(cockpit, profile) {
     }
   });
 
-  // Add Animated 3D Automatic PRND Shift-Gate + Moving Chrome-Leather Shifter Knob on Center Console!
+  // Realistic Sport/Track Roll-Cage / A-Pillar Tubes + Anodized Red Gusset Brackets (matches photoreal reference!)
+  const W = profile.width || 1.78;
+  const dashY = profile.dashTop ?? 0.96;
+  const dz = profile.dashZ ?? -0.88;
+  const roofY = profile.roofY ?? 1.88;
+  const tubeMat = new THREE.MeshStandardMaterial({
+    color: 0x191d22,
+    roughness: 0.42,
+    metalness: 0.62,
+    normalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+  });
+  const redAnodizedMat = new THREE.MeshStandardMaterial({
+    color: 0xb82228,
+    roughness: 0.34,
+    metalness: 0.68,
+  });
+  const brushedAlumMat = new THREE.MeshStandardMaterial({
+    color: 0xc2c8d0,
+    roughness: 0.28,
+    metalness: 0.86,
+  });
+  const boltGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.018, 6);
+  boltGeo.rotateZ(Math.PI / 2);
+
+  const cageGroup = new THREE.Group();
+  const barLen = Math.hypot(roofY - dashY + 0.12, 0.46);
+  const barGeo = new THREE.CylinderGeometry(0.026, 0.028, barLen, 12);
+  for (const sd of [-1, 1]) {
+    const bar = new THREE.Mesh(barGeo, tubeMat);
+    bar.position.set(sd * (W * 0.5 - 0.03), (dashY + roofY) * 0.5 + 0.02, dz + 0.38);
+    bar.rotation.x = -0.36;
+    bar.rotation.z = sd * -0.05;
+    cageGroup.add(bar);
+
+    // Anodized red corner gusset bracket + hex bolts at upper A-pillar joint
+    const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.11, 0.11), redAnodizedMat);
+    gusset.position.set(sd * (W * 0.5 - 0.055), roofY - 0.08, dz + 0.44);
+    cageGroup.add(gusset);
+    for (const [by, bz] of [[-0.03, -0.03], [0.03, -0.03], [0.03, 0.03]]) {
+      const bolt = new THREE.Mesh(boltGeo, brushedAlumMat);
+      bolt.position.set(gusset.position.x - sd * 0.015, gusset.position.y + by, gusset.position.z + bz);
+      cageGroup.add(bolt);
+    }
+  }
+  // Anodized red horizontal dashboard accent rail + brushed aluminum footwell pedals
+  const dashRail = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, 0.022, 0.018), redAnodizedMat);
+  dashRail.position.set(0, dashY - 0.085, dz + 0.278);
+  cageGroup.add(dashRail);
+
+  const wx0 = profile.wheel[0];
+  for (const [px, pw, ph] of [[wx0 - 0.14, 0.065, 0.12], [wx0 - 0.02, 0.085, 0.11], [wx0 + 0.10, 0.055, 0.14]]) {
+    const pedal = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, 0.014), brushedAlumMat);
+    pedal.position.set(px, 0.24, dz + 0.36);
+    pedal.rotation.x = -0.35;
+    cageGroup.add(pedal);
+  }
+  cageGroup.traverse((o) => o.layers.set(1));
+  cockpit.add(cageGroup);
+
+  // Add Animated 3D Automatic PRND Shift-Gate + Brushed Aluminum Housing & Moving Shifter Knob!
   const shifterPivot = new THREE.Group();
   shifterPivot.position.set(0.0, 0.68, -0.28);
   const gatePlate = new THREE.Mesh(
-    new THREE.BoxGeometry(0.11, 0.015, 0.20),
-    new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.35, metalness: 0.65 })
+    new THREE.BoxGeometry(0.115, 0.016, 0.21),
+    brushedAlumMat
   );
-  shifterPivot.add(gatePlate);
+  const gateSlot = new THREE.Mesh(
+    new THREE.BoxGeometry(0.028, 0.019, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.7 })
+  );
+  shifterPivot.add(gatePlate, gateSlot);
 
   const leverStick = new THREE.Group();
   const shaft = new THREE.Mesh(
     new THREE.CylinderGeometry(0.010, 0.012, 0.14, 10),
-    new THREE.MeshStandardMaterial({ color: 0xd0d7e0, roughness: 0.2, metalness: 0.85 })
+    brushedAlumMat
   );
   shaft.position.y = 0.07;
   const knob = new THREE.Mesh(
@@ -272,6 +367,24 @@ export function enhancePovCockpit(cockpit, profile) {
   shifterPivot.add(leverStick);
   shifterPivot.traverse((o) => o.layers.set(1));
   cockpit.add(shifterPivot);
+
+  // Anodized Red Steering Hub Ring + 6 Hex Bolts (adds crisp photoreal depth to wheel center!)
+  const hubRingGrp = new THREE.Group();
+  hubRingGrp.position.set(profile.wheel[0], profile.wheel[1], profile.wheel[2]);
+  hubRingGrp.rotation.x = -0.38;
+  const hubRing = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.011, 10, 24), redAnodizedMat);
+  hubRing.position.z = 0.036;
+  hubRingGrp.add(hubRing);
+  const hexGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.012, 6);
+  hexGeo.rotateX(Math.PI / 2);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const hb = new THREE.Mesh(hexGeo, brushedAlumMat);
+    hb.position.set(Math.cos(a) * 0.046, Math.sin(a) * 0.046, 0.042);
+    hubRingGrp.add(hb);
+  }
+  hubRingGrp.traverse((o) => o.layers.set(1));
+  cockpit.add(hubRingGrp);
 
   // Build Left & Right SkinnedMesh Driver Arms with Two-Bone IK!
   const armMat = new THREE.MeshStandardMaterial({

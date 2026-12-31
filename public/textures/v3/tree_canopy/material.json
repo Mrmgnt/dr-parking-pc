@@ -1,0 +1,40 @@
+{
+  "name": "tree_canopy",
+  "description": "Kanopi daun pohon untuk bola/kerucut pohon instancing",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    2,
+    2
+  ],
+  "world_size_m_per_tile": [
+    4,
+    4
+  ],
+  "roughness_base": 0.9,
+  "metalness_base": 0,
+  "normal_scale_suggestion": 1.0,
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, periodic noise + wrap gradients",
+  "notes": "Pakai InstancedMesh pohon; normalScale 1.4 biar daun terasa.",
+  "file_sizes_bytes": {
+    "basecolor.png": 714490,
+    "normal.png": 174709,
+    "roughness.png": 21825,
+    "ao.png": 23242,
+    "height.png": 65011
+  },
+  "prototype": true,
+  "license": "Original photorealistic recreate (procedural, Muse quota); inspired by user reference illustrations, no Google imagery, no exact brand logos.",
+  "optimization": "basecolor/normal 1024, roughness/ao/height/emissive 512, PNG quantized 128 warna; konversi KTX2/WebP disarankan di build"
+}

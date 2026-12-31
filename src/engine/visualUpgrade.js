@@ -168,18 +168,16 @@ export function createIndonesianPBRTextures() {
     rdg.fillStyle = gGrad;
     rdg.fillRect(gx0, 0, gx1 - gx0, 512);
   }
-  // Polished wheel tracks in each lane + faint longitudinal tar crack
-  rdr.fillStyle = 'rgba(85,85,85,0.42)';
+  // Soft subtle atmospheric tire wear (no hard vertical stripe streaks!)
+  rdr.fillStyle = 'rgba(130,130,130,0.18)';
   for (const tx of [82, 128, 172, 336, 382, 426]) {
-    rdr.fillRect(tx, 0, 20, 512);
-    rdg.fillStyle = 'rgba(24,26,30,0.12)';
-    rdg.fillRect(tx, 0, 20, 512);
+    const wg = rdg.createLinearGradient(tx - 16, 0, tx + 36, 0);
+    wg.addColorStop(0, 'rgba(22,24,27,0)');
+    wg.addColorStop(0.5, 'rgba(22,24,27,0.06)');
+    wg.addColorStop(1, 'rgba(22,24,27,0)');
+    rdg.fillStyle = wg;
+    rdg.fillRect(tx - 16, 0, 52, 512);
   }
-  rdg.strokeStyle = 'rgba(15,16,18,0.45)';
-  rdg.lineWidth = 2;
-  rdg.beginPath();
-  for (let y = 0; y <= 512; y += 32) rdg.lineTo(154 + Math.sin(y * 0.05) * 5, y);
-  rdg.stroke();
 
   // 2c. Trotoar Paving Kota DKI / Tangerang + Ubin Pemandu Kuning (Tactile Guiding Block!)
   const swC = makeCanvas(256, 256);
@@ -341,19 +339,19 @@ export function createIndonesianPBRTextures() {
   };
 }
 
-export function setupSkyAndEnvironment(renderer, scene, sunDir = new THREE.Vector3(24, 36, 14)) {
+export function setupSkyAndEnvironment(renderer, scene, sunDir = new THREE.Vector3(12, 16, 40), onSkyLoaded = null) {
   const skyGeo = new THREE.SphereGeometry(360, 32, 20);
   const sunNorm = sunDir.clone().normalize();
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      topColor: { value: new THREE.Color(0x3174bd) },
-      midColor: { value: new THREE.Color(0x87bee6) },
-      horizonColor: { value: new THREE.Color(0xf0e3cb) },
-      groundColor: { value: new THREE.Color(0x677061) },
+      topColor: { value: new THREE.Color(0x2c4b7d) },
+      midColor: { value: new THREE.Color(0xc27b5c) },
+      horizonColor: { value: new THREE.Color(0xf7b267) },
+      groundColor: { value: new THREE.Color(0x4d433c) },
       sunDir: { value: sunNorm },
-      sunColor: { value: new THREE.Color(0xfff3db) },
+      sunColor: { value: new THREE.Color(0xffcc91) },
     },
     vertexShader: `
       varying vec3 vWorldDir;
@@ -371,20 +369,59 @@ export function setupSkyAndEnvironment(renderer, scene, sunDir = new THREE.Vecto
       uniform vec3 sunDir;
       uniform vec3 sunColor;
       varying vec3 vWorldDir;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
+      }
+      float noise2(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise2(p);
+          p = p * 2.05 + vec2(1.7, 9.2);
+          a *= 0.5;
+        }
+        return v;
+      }
+
       void main() {
-        float h = vWorldDir.y;
+        vec3 d = normalize(vWorldDir);
+        float h = d.y;
         vec3 col;
         if (h >= 0.0) {
-          float t1 = smoothstep(0.0, 0.28, h);
-          float t2 = smoothstep(0.22, 0.85, h);
+          float t1 = smoothstep(0.0, 0.24, h);
+          float t2 = smoothstep(0.20, 0.88, h);
           col = mix(horizonColor, midColor, t1);
           col = mix(col, topColor, t2);
+
+          // Realistic soft tropical overcast/cumulus FBM clouds (no flat cartoon shapes!)
+          vec2 cloudUv = d.xz / (h + 0.22) * 1.45;
+          float c1 = fbm(cloudUv + vec2(2.3, -1.1));
+          float c2 = fbm(cloudUv * 2.1 - vec2(0.8, 3.4));
+          float cloudMask = smoothstep(0.40, 0.78, c1 * 0.72 + c2 * 0.28);
+          float horizonFade = smoothstep(0.02, 0.22, h);
+          vec3 cloudLit = mix(vec3(0.88, 0.90, 0.92), sunColor * 1.02, 0.22);
+          vec3 cloudShade = mix(midColor, vec3(0.62, 0.66, 0.72), 0.55);
+          vec3 cloudCol = mix(cloudShade, cloudLit, smoothstep(0.35, 0.82, c2));
+          col = mix(col, cloudCol, cloudMask * horizonFade * 0.72);
         } else {
           col = mix(horizonColor, groundColor, smoothstep(0.0, -0.35, h));
         }
-        float sunAmt = max(dot(normalize(vWorldDir), normalize(sunDir)), 0.0);
-        col += sunColor * pow(sunAmt, 14.0) * 0.30;
-        col += sunColor * pow(sunAmt, 220.0) * 0.95;
+        float sunAmt = max(dot(d, normalize(sunDir)), 0.0);
+        col += sunColor * pow(sunAmt, 10.0) * 0.22;
+        col += sunColor * pow(sunAmt, 180.0) * 0.55;
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -395,24 +432,90 @@ export function setupSkyAndEnvironment(renderer, scene, sunDir = new THREE.Vecto
   skyDome.renderOrder = -100;
   skyDome.frustumCulled = false;
   skyDome.layers.enable(2);
+  skyDome.layers.enable(3);
   scene.add(skyDome);
 
-  let envRT = null;
-  function rebuildEnvMap() {
+  // Keep realistic procedural FBM-cloud HDR sky dome active (skip flat cartoon equirect PNGs)
+  const SKY_URLS = {};
+  const skyTexCache = {};
+  const pmremCache = {};
+  const texLoader = new THREE.TextureLoader();
+  let activePresetId = 'sore';
+  let procEnvRT = null;
+
+  function buildProceduralEnvMap() {
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     const envScene = new THREE.Scene();
     envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), skyMat.clone()));
     const nextRT = pmrem.fromScene(envScene, 0.035);
-    if (envRT) envRT.dispose();
-    envRT = nextRT;
-    scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.72;
+    if (procEnvRT) procEnvRT.dispose();
+    procEnvRT = nextRT;
+    scene.environment = procEnvRT.texture;
+    scene.environmentIntensity = activePresetId === 'malam' ? 0.58 : 0.78;
     pmrem.dispose();
   }
-  rebuildEnvMap();
 
-  return { skyDome, skyMat, rebuildEnvMap };
+  function applyEquirectForPreset(presetId) {
+    const tex = skyTexCache[presetId];
+    if (!tex) return false;
+    if (!pmremCache[presetId]) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileEquirectangularShader();
+      pmremCache[presetId] = pmrem.fromEquirectangular(tex);
+      pmrem.dispose();
+    }
+    skyDome.visible = false;
+    scene.background = tex;
+    scene.backgroundIntensity = presetId === 'sore' ? 1.05 : 1.0;
+    scene.environment = pmremCache[presetId].texture;
+    scene.environmentIntensity = presetId === 'sore' ? 0.88 : 0.82;
+    if (onSkyLoaded) onSkyLoaded();
+    return true;
+  }
+
+  function ensureSkyLoaded(presetId) {
+    const url = SKY_URLS[presetId];
+    if (!url || skyTexCache[presetId] !== undefined) return;
+    skyTexCache[presetId] = null; // mark loading
+    texLoader.load(
+      url,
+      (tex) => {
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.needsUpdate = true;
+        skyTexCache[presetId] = tex;
+        if (activePresetId === presetId) {
+          applyEquirectForPreset(presetId);
+        }
+      },
+      undefined,
+      () => {
+        delete skyTexCache[presetId];
+      }
+    );
+  }
+
+  function applyPresetSky(presetId, fogColorHex) {
+    activePresetId = presetId || 'sore';
+    if (SKY_URLS[activePresetId]) {
+      if (applyEquirectForPreset(activePresetId)) return;
+      ensureSkyLoaded(activePresetId);
+    }
+    // Procedural fallback (instant before PNG loads, and primary for 'malam')
+    skyDome.visible = true;
+    scene.background = new THREE.Color(fogColorHex ?? 0x18253a);
+    buildProceduralEnvMap();
+  }
+
+  // Preload sore immediately (default) and siang in background
+  ensureSkyLoaded('sore');
+  ensureSkyLoaded('siang');
+  buildProceduralEnvMap();
+
+  return { skyDome, skyMat, rebuildEnvMap: buildProceduralEnvMap, applyPresetSky };
 }
 
 let _contactShadowTex = null;
@@ -638,9 +741,9 @@ export function applyVisualUpgrades(ctx) {
   scene.add(rimLight);
   scene.add(rimLight.target);
 
-  const sky = setupSkyAndEnvironment(renderer, scene, sun.position.clone());
+  const sky = setupSkyAndEnvironment(renderer, scene, sun.position.clone(), ctx.onSkyLoaded || null);
   sky.skyDome.layers.enable(3); // Visible in ultra-fast Dedicated Mirror Layer 3!
-  let sunOffset = [24, 36, 14];
+  let sunOffset = [12, 16, 40];
 
   let hemiLight = null;
   scene.traverse((o) => {
@@ -719,8 +822,7 @@ export function applyVisualUpgrades(ctx) {
       hemiLight.intensity = p.hemiIntensity;
     }
     if (scene.fog) scene.fog.color.setHex(p.fogColor);
-    scene.background = new THREE.Color(p.fogColor);
-    sky.rebuildEnvMap();
+    sky.applyPresetSky(p.id, p.fogColor);
 
     for (const mat of dynamicEmissiveMats) {
       mat.emissiveIntensity = (mat.userData.baseEmissive || 1.0) * p.windowEmissive;

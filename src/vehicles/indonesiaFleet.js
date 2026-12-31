@@ -71,7 +71,7 @@ function parseBinaryGLB(buf) {
       params.emissive = new THREE.Color().fromArray(m.emissiveFactor);
       params.emissiveIntensity = 1.0;
     }
-    const mat = new THREE.MeshStandardMaterial(params);
+    const mat = new THREE.MeshStandardMaterial({ ...params, side: THREE.DoubleSide });
     mat.name = m.name || '';
     matCache[idx] = mat;
     return mat;
@@ -185,7 +185,6 @@ const FLEET_GLB_FILES = [
   'angkot-low.glb',
   'lcgc-low.glb',
   'scooter-rider.glb',
-  'car-taillight.glb',
   'sdd-office.glb',
 ];
 export function preloadFleetGlbs() {
@@ -201,26 +200,30 @@ function getClearcoatPaint(hexStr, roughness = 0.22, metalness = 0.45) {
     color: new THREE.Color(hexStr),
     roughness,
     metalness,
-    clearcoat: 0.62,
-    clearcoatRoughness: 0.22,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.18,
     envMapIntensity: 1.25,
+    side: THREE.DoubleSide,
   });
   clearcoatPaintCache.set(key, mat);
   return mat;
 }
 
 const shared = {
-  headMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.85, 1.72, 1.42), toneMapped: false }),
-  tailIdleMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 0.08, 0.08), toneMapped: false }),
-  tailBrakeMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(5.4, 0.18, 0.12), toneMapped: false }),
+  headMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.85, 1.72, 1.42), toneMapped: false, side: THREE.DoubleSide }),
+  tailIdleMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 0.06, 0.06), toneMapped: false, side: THREE.DoubleSide }),
+  tailBrakeMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(5.2, 0.16, 0.10), toneMapped: false, side: THREE.DoubleSide }),
   glassMat: new THREE.MeshPhysicalMaterial({
-    color: 0x101c29,
+    color: 0x0b1520,
     roughness: 0.06,
-    metalness: 0.35,
+    metalness: 0.38,
     clearcoat: 1.0,
-    envMapIntensity: 1.4,
+    envMapIntensity: 1.45,
+    side: THREE.DoubleSide,
   }),
-  whiteRimMat: new THREE.MeshStandardMaterial({ color: 0xf2f5f8, roughness: 0.25, metalness: 0.55 }),
+  trimMat: new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.62, metalness: 0.18, side: THREE.DoubleSide }),
+  alloyRimMat: new THREE.MeshStandardMaterial({ color: 0xbec5ce, roughness: 0.28, metalness: 0.78, side: THREE.DoubleSide }),
+  whiteRimMat: new THREE.MeshStandardMaterial({ color: 0xf2f5f8, roughness: 0.25, metalness: 0.55, side: THREE.DoubleSide }),
 };
 
 function makeDecalTex(text, bg, fg, w = 256, h = 56) {
@@ -546,11 +549,11 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
 
   lod0.add(fPlate, rPlate, chromeBar, intakeMesh, emblem, mirL, mirR, fin, exh);
 
-  // Mount real sculpted .glb prototype + Multi-Lens 3D Taillight/Headlight Cluster (ZERO blocky lamp boxes!)
+  // Mount real sculpted .glb prototype with accurate per-material PBR mapping (DoubleSide fixes hollow/culled panels!)
   loadGlbPrototype(base.glb)
     .then((proto) => {
       const model = proto.clone(true);
-      const paintMat = getClearcoatPaint(bodyHex, 0.32, 0.2);
+      const paintMat = getClearcoatPaint(bodyHex, 0.26, 0.28);
       model.traverse((o) => {
         if (/^Wheel_/i.test(o.name || '')) wheelNodes.push(o);
         if (!o.isMesh || !o.material) return;
@@ -560,13 +563,19 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
           o.material = paintMat;
         } else if (/glass|window|windshield/i.test(mn)) {
           o.material = shared.glassMat;
-        } else if (mn === 'Headlamp') {
+        } else if (/low_black|darktrim|tire|rubber/i.test(mn)) {
+          o.material = shared.trimMat;
+        } else if (mn === 'Headlamp' || /low_light/i.test(mn)) {
           o.material = shared.headMat;
         } else if (mn === 'Taillamp' || /low_red/i.test(mn)) {
           o.material = shared.tailIdleMat;
           tailLedMeshes.push(o);
         } else if (base.whiteRims && /rim|wheel|velg/i.test(mn)) {
           o.material = shared.whiteRimMat;
+        } else if (/rim|alloy/i.test(mn)) {
+          o.material = shared.alloyRimMat;
+        } else if (o.material.side !== THREE.DoubleSide) {
+          o.material.side = THREE.DoubleSide;
         }
       });
       lod0.add(model);
@@ -574,25 +583,68 @@ export function buildIndonesianVehicle(type, variantIdx = 0) {
     })
     .catch(() => {});
 
-  // For Blender low-poly models without built-in multi-lens sculpted clusters, attach car-taillight.glb!
-  if (base.glb !== 'angkot-low.glb' && base.glb !== 'lcgc-low.glb') {
-    loadGlbPrototype('car-taillight.glb')
-      .then((lampProto) => {
-        const lamps = lampProto.clone(true);
-        lamps.scale.set(w / 1.76, 1.0, len / 4.42);
-        lamps.traverse((o) => {
-          if (!o.isMesh || !o.material) return;
-          o.layers.enable(3);
-          const mn = o.material.name || '';
-          if (mn === 'Headlamp') o.material = shared.headMat;
-          else if (mn === 'Taillamp') {
-            o.material = shared.tailIdleMat;
-            tailLedMeshes.push(o);
-          }
-        });
-        lod0.add(lamps);
-      })
-      .catch(() => {});
+  // Flush sculpted glass & LED light details for monochrome single-material GLBs (e.g., alphard-low.glb, civic2015-low.glb)
+  // Replaces the old floating car-taillight.glb attachment that dragged on the asphalt!
+  if (base.glb === 'alphard-low.glb') {
+    const rGlass = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.78, 0.54), shared.glassMat);
+    rGlass.position.set(0, 1.38, len * 0.492);
+    rGlass.rotation.x = -0.06;
+    const fGlass = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.80, 0.62), shared.glassMat);
+    fGlass.position.set(0, 1.32, -len * 0.34);
+    fGlass.rotation.set(-0.42, Math.PI, 0);
+    const sGlassGeo = new THREE.PlaneGeometry(len * 0.62, 0.48);
+    const sGlassL = new THREE.Mesh(sGlassGeo, shared.glassMat);
+    sGlassL.position.set(-w * 0.502, 1.36, 0.22);
+    sGlassL.rotation.y = -Math.PI / 2;
+    const sGlassR = new THREE.Mesh(sGlassGeo, shared.glassMat);
+    sGlassR.position.set(w * 0.502, 1.36, 0.22);
+    sGlassR.rotation.y = Math.PI / 2;
+    // Flush Alphard rear taillight bar + chrome accent strip
+    const tGeo = new THREE.BoxGeometry(0.46, 0.14, 0.04);
+    const tL = new THREE.Mesh(tGeo, shared.tailIdleMat);
+    tL.position.set(-w * 0.30, 1.02, len * 0.498);
+    const tR = new THREE.Mesh(tGeo, shared.tailIdleMat);
+    tR.position.set(w * 0.30, 1.02, len * 0.498);
+    const tBar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.045, 0.03), sharedChromeMat);
+    tBar.position.set(0, 1.06, len * 0.498);
+    // Flush front headlamps
+    const hGeo = new THREE.BoxGeometry(0.36, 0.12, 0.04);
+    const hL = new THREE.Mesh(hGeo, shared.headMat);
+    hL.position.set(-w * 0.33, 0.78, -len * 0.498);
+    const hR = new THREE.Mesh(hGeo, shared.headMat);
+    hR.position.set(w * 0.33, 0.78, -len * 0.498);
+    // Dark lower wheel arches / tires silhouette contrast
+    const tireMat = shared.trimMat;
+    const wGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14);
+    wGeo.rotateZ(Math.PI / 2);
+    const wheels = [];
+    for (const wx of [-w * 0.44, w * 0.44]) {
+      for (const wz of [-len * 0.30, len * 0.30]) {
+        const wm = new THREE.Mesh(wGeo, tireMat);
+        wm.position.set(wx, 0.32, wz);
+        wm.layers.enable(3);
+        wheels.push(wm);
+        wheelNodes.push(wm);
+      }
+    }
+    tailLedMeshes.push(tL, tR);
+    [rGlass, fGlass, sGlassL, sGlassR, tL, tR, tBar, hL, hR].forEach((m) => m.layers.enable(3));
+    lod0.add(rGlass, fGlass, sGlassL, sGlassR, tL, tR, tBar, hL, hR, ...wheels);
+  } else if (base.glb === 'civic2015-low.glb') {
+    // civic2015-low.glb has no low_red/low_light materials; add flush LED rear/front lamps
+    const tGeo = new THREE.BoxGeometry(0.38, 0.11, 0.04);
+    const tL = new THREE.Mesh(tGeo, shared.tailIdleMat);
+    tL.position.set(-w * 0.31, 0.84, len * 0.495);
+    const tR = new THREE.Mesh(tGeo, shared.tailIdleMat);
+    tR.position.set(w * 0.31, 0.84, len * 0.495);
+    const hGeo = new THREE.BoxGeometry(0.34, 0.10, 0.04);
+    const hL = new THREE.Mesh(hGeo, shared.headMat);
+    hL.position.set(-w * 0.32, 0.68, -len * 0.495);
+    const hR = new THREE.Mesh(hGeo, shared.headMat);
+    hR.position.set(w * 0.32, 0.68, -len * 0.495);
+    tailLedMeshes.push(tL, tR);
+    [tL, tR, hL, hR].forEach((m) => m.layers.enable(3));
+    lod0.add(tL, tR, hL, hR);
   }
 
   // LOD 1: orthographic projected shell

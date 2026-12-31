@@ -1,0 +1,40 @@
+{
+  "name": "building_edge_trim",
+  "description": "Panel trim/parapet transisi antar gedung komplek",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    4,
+    1
+  ],
+  "world_size_m_per_tile": [
+    16,
+    3
+  ],
+  "roughness_base": 0.7,
+  "metalness_base": 0.05,
+  "normal_scale_suggestion": 1.0,
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, periodic noise + wrap gradients",
+  "notes": "Pasang di parapet + sambungan antar blok biar blending rapi, sembunyikan seam.",
+  "file_sizes_bytes": {
+    "basecolor.png": 539419,
+    "normal.png": 76540,
+    "roughness.png": 21689,
+    "ao.png": 6885,
+    "height.png": 18549
+  },
+  "prototype": true,
+  "license": "Original photorealistic recreate (procedural, Muse quota); inspired by user reference illustrations, no Google imagery, no exact brand logos.",
+  "optimization": "basecolor/normal 1024, roughness/ao/height/emissive 512, PNG quantized 128 warna; konversi KTX2/WebP disarankan di build"
+}

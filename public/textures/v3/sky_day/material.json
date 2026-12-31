@@ -1,0 +1,15 @@
+{
+  "name": "sky_day",
+  "description": "Langit siang biru awan equirect 2048x1024",
+  "maps": {
+    "sky": "sky_equirect.png"
+  },
+  "texture_size_px": [
+    2048,
+    1024
+  ],
+  "tileable": "horizontal wrap",
+  "usage": "texture.mapping=EquirectangularReflectionMapping; scene.background=texture; scene.environment=texture (PMREM)",
+  "notes": "Matahari di azimuth x=1536/2048; sejajarkan DirectionalLight ke arah itu.",
+  "prototype": true
+}

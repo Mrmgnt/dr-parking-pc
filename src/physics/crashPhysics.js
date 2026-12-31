@@ -77,6 +77,7 @@ export function createCrashPhysicsController(scene) {
 
   function triggerCrash({
     carState,
+    agentId = null,
     impactV = carState.v,
     safePose = null,
     rpm = 1500,
@@ -163,15 +164,15 @@ export function createCrashPhysicsController(scene) {
     state.impactSpeedKmh = speedKmh;
     state.impactRpm = Math.round(rpm);
 
-    if (unifiedCity && unifiedCity.applyImpactToNearestAgent) {
+    if (agentId != null && unifiedCity && unifiedCity.applyImpactToNearestAgent) {
       const noseX = carState.x + fwdX * 2.1;
       const noseZ = carState.z + fwdZ * 2.1;
       unifiedCity.applyImpactToNearestAgent(
-        noseX,
-        noseZ,
+        carState.x,
+        carState.z,
         fwdX * (2.4 + intensity * 5.4) + rightX * latDeflect * 0.5,
         fwdZ * (2.4 + intensity * 5.4) + rightZ * latDeflect * 0.5,
-        -state.yawVel * 0.88
+        -state.yawVel * 0.88, agentId
       );
     }
 

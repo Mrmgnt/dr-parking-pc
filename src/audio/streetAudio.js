@@ -589,17 +589,18 @@ export function createStreetAudioManager({ getAudioContext, onSpeechSubtitle } =
 
     if (!(rep.nearestDist < 18) || condCooldowns.road > 0) return;
     let kind;
-    if (rep.crossedRed) kind = 'red_light';
+    if (rep.playerWrongWay && rep.wrongWayDist < 18) kind = 'lawan_arah';
+    else if (rep.crossedRed) kind = 'red_light';
     else if (brakePressed && decel < -2 && rep.urgentBrakeBehind) kind = 'sudden_brake_in_front';
     else if (rep.scooterSqueezing && Math.abs(wheelAngleDeg) > 24) kind = 'scooter_squeeze';
     else if (!turnSignalSide && rep.passingByDist < 8 && Math.abs(rep.playerLateralVel) > 0.8 && Math.abs(wheelAngleDeg) > 35) kind = 'lane_cut_no_signal';
     else if (inAlley && speedKmh > 35) kind = 'speeding_komplek';
     else if (gasPressed && speedKmh > 58 && rep.passingByDist < 9) kind = 'reckless_full_gas';
-    else if (rep.blockedImpatient && rep.aheadClearForPlayer) kind = carState.gear === 'P' || carState.gear === 'N' ? 'parked_middle_of_road' : rep.playerSlowMoving ? 'crawling_too_slow' : 'stopped_blocking_traffic';
+    else if (rep.blockedImpatient && rep.aheadClearForPlayer && !rep.waitingAtRedLight) kind = carState.gear === 'P' || carState.gear === 'N' ? 'parked_middle_of_road' : rep.playerSlowMoving ? 'crawling_too_slow' : 'stopped_blocking_traffic';
     if (!kind) return;
     const key = kind === 'red_light' ? ['lampu_merah','lampu_merah_2'][variantCounter % 2] : selectContextualDialog({kind, speedKmh}, variantCounter);
     const ctx = {pan:rep.nearestPan, dist:rep.nearestDist, isScooter:rep.nearestIsScooter, vehicleType:rep.nearestType};
-    if (speakContextual(key, {...ctx, allowWatermark:kind !== 'red_light', speedKmh})) {
+    if (speakContextual(key, {...ctx, allowWatermark:kind === 'reckless_full_gas' || kind === 'scooter_squeeze', speedKmh})) {
       variantCounter++;
       condCooldowns.road = 4;
       playNpcHorn(ctx);

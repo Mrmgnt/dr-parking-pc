@@ -101,3 +101,23 @@
 - [x] **Upgrade Aset 3D Three.js & Stir Kanan Tetap Tampil di Mode POV**:
   - Proyeksi **Triplanar Box UV** menghilangkan garis tekstur melar pada dinding rumah Cipondoh & ruko; tambahan detail kusen/topi jendela beton, AC outdoor, planter, serta detail bahu/siku/helm aero/ransel/CVT/cakram pada `scooter-rider.glb` & spion/sirip hiu/knalpot pada mobil jalanan.
   - Stir kanan (`#wheelWrap`) kini **selalu tampil** dan dapat di-drag di mode kamera `POV + spion` untuk pengguna mobile maupun desktop.
+
+
+---
+
+## Update v9.6 — Perbaikan NPC Pasca-Tabrakan, Default Sore + Langit Equirect v3, & Sistem Lampu Merah APILL Acak (SELESAI ✅)
+- **Pemulihan Posisi NPC Setelah Tertabrak (`src/world/unifiedCity.js`)**:
+  - Memperbaiki bug di mana `knockX`, `knockZ`, dan `knockYaw` macet setelah `stunTimer` habis sehingga mobil/motor NPC berjalan miring/menyamping.
+  - Kini sudut `knockYaw` dinormalisasi ke `[-π, π]`, meluruh halus (`exp(-4.6 * dt)`), dan terkunci kembali ke `0` tepat setelah jeda tabrakan singkat (`1.05s`) sehingga kendaraan NPC otomatis lurus kembali menghadap jalur default-nya.
+- **Default Cuaca/Waktu = Sore (`src/engine/postProcess.js`, `index.html`, `src/game/core.js`)**:
+  - Preset awal saat game dibuka diubah ke **`🌇 SORE`** (`sore`), dengan urutan tombol `T` / `#timeBtn`: `SORE -> MALAM -> SIANG`.
+  - Arah matahari `sore` (`sunOffset: [12, 16, 40]`) diselaraskan dengan azimuth matahari (`x = 1536/2048`) pada langit sore v3.
+- **Integrasi Penuh 14/14 Aset v3 (`public/textures/v3/`, `src/engine/visualUpgrade.js`, `src/world/streetScenery.js`)**:
+  - Menyalin `sky_sunset/sky_equirect.png` & `sky_day/sky_equirect.png` ke `public/textures/v3/` dan memasangnya sebagai `THREE.EquirectangularReflectionMapping` untuk `scene.background` sekaligus `PMREMGenerator.fromEquirectangular()` untuk `scene.environment` (refleksi bodi/kaca realistis + sinkron di spion POV; malam tetap memakai kubah langit malam prosedural).
+  - Meng-upgrade kanopi pohon tropis instancing (`streetScenery.js`) dari kartu datar menjadi klaster kanopi 3D bertekstur PBR `tree_canopy` (`basecolor`, `normal` dengan `normalScale 1.4`, `roughness`, `ao`).
+- **Sistem Lampu Merah APILL Acak & Antrean NPC (`src/world/unifiedCity.js`, `src/audio/streetAudio.js`)**:
+  - Memasang **4 persimpangan lampu lalu lintas APILL 3D** (tiang kantilever overhead + kepala lampu samping, lensa HDR Merah/Kuning/Hijau dengan bloom, garis henti putih, dan zebra cross di kedua arah): Simpang JPO Dewi Sartika, Simpang RSUD Budhi Asih, Simpang Cikokol Hasyim Ashari, dan Simpang Jalan Raya Arteri.
+  - Setiap kali pemain mendekati persimpangan (55–105 m), status lampu diacak (Merah / Hijau) dengan siklus alami Hijau → Kuning → Merah → Hijau.
+  - Saat **Merah**, mobil & motor NPC di kedua arah mengerem halus dan mengantre rapi di belakang garis henti (lampu rem menyala); saat **Hijau**, seluruh antrean melaju normal.
+  - Menambahkan guard `waitingAtRedLight` di `streetAudio.js` agar NPC tidak membunyikan klakson marah saat sama-sama berhenti di lampu merah, sementara menerobos lampu merah tetap memicu dialog `lampu_merah` (*"Lampu merah itu berhenti, bukan gas!"*).
+- **Verifikasi**: `npm run build` sukses bersih (`7.55s`), seluruh 14 folder v3 terverifikasi, simulasi pemulihan `knockX/Z/Yaw` kembali tepat ke `0`.

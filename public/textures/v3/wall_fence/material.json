@@ -1,0 +1,40 @@
+{
+  "name": "wall_fence",
+  "description": "Pagar tembok + besi komplek/RS/kampus variasi blending",
+  "maps": {
+    "basecolor": "basecolor.png",
+    "normal": "normal.png",
+    "roughness": "roughness.png",
+    "ao": "ao.png",
+    "height": "height.png"
+  },
+  "texture_size_px": [
+    1024,
+    1024
+  ],
+  "tileable": true,
+  "repeat_suggestion": [
+    4,
+    1
+  ],
+  "world_size_m_per_tile": [
+    16,
+    2.2
+  ],
+  "roughness_base": 0.8,
+  "metalness_base": 0.1,
+  "normal_scale_suggestion": 1.0,
+  "normal_space": "tangent-space OpenGL (Y+)",
+  "uv_checked": "tileable, periodic noise + wrap gradients",
+  "notes": "Alpha tidak dipakai; besi digambar di tekstur biar ringan (tanpa alpha sorting).",
+  "file_sizes_bytes": {
+    "basecolor.png": 547621,
+    "normal.png": 91406,
+    "roughness.png": 20705,
+    "ao.png": 4751,
+    "height.png": 13212
+  },
+  "prototype": true,
+  "license": "Original photorealistic recreate (procedural, Muse quota); inspired by user reference illustrations, no Google imagery, no exact brand logos.",
+  "optimization": "basecolor/normal 1024, roughness/ao/height/emissive 512, PNG quantized 128 warna; konversi KTX2/WebP disarankan di build"
+}

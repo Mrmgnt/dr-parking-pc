@@ -1,0 +1,19 @@
+{
+ "name": "astra_motor_facade",
+ "type": "facade_photorealistic_recreate",
+ "basecolor": "basecolor.png",
+ "normal": "normal.png",
+ "normal_space": "tangent OpenGL",
+ "roughness": "roughness.png",
+ "roughness_model": "GGX",
+ "ao": "ao.png",
+ "height": "height.png",
+ "emissive": "emissive.png",
+ "emissive_intensity_suggestion": 0.9,
+ "uv": "tileable horizontal, repeat [1,1] per building front",
+ "world_size_m": [
+  24,
+  18
+ ],
+ "note": "photorealistic generated recreate from user reference, not a real photo"
+}

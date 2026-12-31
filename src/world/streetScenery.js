@@ -13,44 +13,26 @@ function seededRng(seed) {
 let _leafClusterMat = null;
 function getOrganicLeafMaterial() {
   if (_leafClusterMat) return _leafClusterMat;
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 256;
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, 256, 256);
-
-  const rand = seededRng(7721);
-  for (let i = 0; i < 420; i++) {
-    const ang = rand() * Math.PI * 2;
-    const rad = Math.pow(rand(), 0.62) * 104;
-    const cx = 128 + Math.cos(ang) * rad;
-    const cy = 128 + Math.sin(ang) * rad;
-    const distNorm = rad / 108;
-    const rot = ang + (rand() - 0.5) * 1.4;
-    const lw = 11 + rand() * 13;
-    const lh = 5.5 + rand() * 6.5;
-
-    const sunBoost = Math.max(0, (128 - cy) / 128) * 32 + distNorm * 22;
-    const r = Math.round(55 + sunBoost * 0.8 + rand() * 18);
-    const gr = Math.round(74 + sunBoost * 0.96 + rand() * 28);
-    const b = Math.round(41 + sunBoost * 0.56 + rand() * 12);
-
-    g.save();
-    g.translate(cx, cy);
-    g.rotate(rot);
-    g.fillStyle = `rgb(${r},${gr},${b})`;
-    g.beginPath();
-    g.ellipse(0, 0, lw, lh, 0, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const loader = new THREE.TextureLoader();
+  const base = './textures/v3/tree_canopy';
+  const loadMap = (file, isColor = false) => {
+    const tex = loader.load(`${base}/${file}`);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    tex.anisotropy = 4;
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
   _leafClusterMat = new THREE.MeshStandardMaterial({
-    map: tex,
-    alphaTest: 0.38,
-    roughness: 0.86,
-    side: THREE.DoubleSide,
+    map: loadMap('basecolor.png', true),
+    normalMap: loadMap('normal.png', false),
+    normalScale: new THREE.Vector2(1.4, 1.4),
+    roughnessMap: loadMap('roughness.png', false),
+    aoMap: loadMap('ao.png', false),
+    aoMapIntensity: 0.75,
+    roughness: 0.9,
+    metalness: 0.0,
   });
   return _leafClusterMat;
 }
@@ -105,34 +87,50 @@ function getTropicalTreeProtos() {
   if (_tropProtos) return _tropProtos;
   const rand = seededRng(515);
   const trunkParts = [xfGeo(new THREE.CylinderGeometry(0.15, 0.27, 2.4, 7), 0, 1.2, 0)];
-  for (let b = 0; b < 3; b++) {
-    const ba = (b / 3) * Math.PI * 2 + 0.3;
+  for (let b = 0; b < 4; b++) {
+    const ba = (b / 4) * Math.PI * 2 + 0.35;
     trunkParts.push(
       xfGeo(
-        new THREE.CylinderGeometry(0.08, 0.13, 1.45, 5),
-        Math.cos(ba) * 0.42,
+        new THREE.CylinderGeometry(0.06, 0.12, 1.75, 6),
+        Math.cos(ba) * 0.48,
         2.55,
-        Math.sin(ba) * 0.42,
-        Math.sin(ba) * 0.52,
+        Math.sin(ba) * 0.48,
+        Math.sin(ba) * 0.58,
         0,
-        -Math.cos(ba) * 0.52
+        -Math.cos(ba) * 0.58
       )
     );
   }
+  // Layered crossed organic foliage cards (ZERO blocky icosahedron/sphere silhouettes!)
   const leafParts = [];
-  const cardBase = new THREE.PlaneGeometry(2.35, 2.15);
+  const cardGeo = new THREE.PlaneGeometry(2.45, 2.25, 2, 2);
+  const cPos = cardGeo.attributes.position;
+  for (let i = 0; i < cPos.count; i++) {
+    const px = cPos.getX(i);
+    const py = cPos.getY(i);
+    // Gentle organic dome curvature so cards catch directional sunlight naturally
+    cPos.setZ(i, -(px * px + py * py) * 0.18);
+  }
+  cardGeo.computeVertexNormals();
+
   const clusters = [
-    [0, 3.55, 0, 1.25],
-    [-0.95, 3.05, 0.45, 1.05],
-    [0.92, 3.10, -0.42, 1.05],
-    [0.35, 3.15, 0.92, 1.02],
-    [-0.40, 3.18, -0.88, 1.00],
-    [0.05, 4.25, 0.08, 1.08],
+    [0, 3.65, 0, 1.38],
+    [-1.12, 3.08, 0.52, 1.08],
+    [1.08, 3.12, -0.48, 1.05],
+    [0.48, 3.22, 1.02, 1.02],
+    [-0.52, 3.26, -0.96, 1.00],
+    [0.08, 4.45, 0.06, 1.02],
+    [-0.75, 3.92, -0.35, 0.90],
+    [0.72, 3.88, 0.42, 0.92],
   ];
   for (const [cx, cy, cz, cs] of clusters) {
-    leafParts.push(xfGeo(cardBase, cx, cy, cz, 0, rand() * Math.PI, 0, cs));
-    leafParts.push(xfGeo(cardBase, cx, cy, cz, 0, rand() * Math.PI + Math.PI / 2, 0, cs));
-    leafParts.push(xfGeo(cardBase, cx, cy, cz, 0.85, 0, rand() * Math.PI, cs));
+    // 3 intersecting planes per cluster for full 360-degree leafy volume
+    for (let k = 0; k < 3; k++) {
+      const yaw = (k / 3) * Math.PI + (rand() - 0.5) * 0.45;
+      const pitch = k === 2 ? -Math.PI * 0.42 : (rand() - 0.5) * 0.38;
+      const g = xfGeo(cardGeo, cx, cy, cz, pitch, yaw, (rand() - 0.5) * 0.3, cs);
+      leafParts.push(g);
+    }
   }
   _tropProtos = {
     trunkGeo: mergeGeometries(trunkParts, false),
