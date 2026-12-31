@@ -5119,10 +5119,11 @@ function frame(now){
     var dt=Math.min(0.1,Math.max(0,rawDt)); lastT=now;
     var active=(state==="play"||state==="countdown"||state==="crashing");
     if(!active){
-      /* menu/pause/fail/win: scene diam. Jangan render berulang dan jangan
-         render spion; cukup satu render setelah ada perubahan (dirty). */
-      /* menu/pause/fail/win: sudut stir diam di posisi terakhir,
-         tidak ada self-centering di luar syaratnya (lihat selfCenterStep) */
+      /* Di menu awal: jangan render jalan/3D sama sekali sampai tombol Start ditekan!
+         Saat pause/fail/win: scene diam, cukup render sekali ketika dirty. */
+      if(state==="menu"){
+        return;
+      }
       if(renderDirty){
         renderDirty=false;
         syncVisuals(now/1000,true);

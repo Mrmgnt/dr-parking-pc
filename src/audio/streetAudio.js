@@ -1,5 +1,5 @@
 /**
- * Condition-Aware Indonesian Street Audio Engine (53 Real WAV/MP3 Assets: Part 1 + Part 2 + Watermark + Part 3)
+ * Condition-Aware Indonesian Street Audio Engine (74 Real WAV/MP3 Assets: Part 1 + Part 2 + Watermark + Part 3 + Part 4)
  *
  * Every dialog line is strictly selected by exact road condition (NOT indiscriminate random):
  *  - Wrong-Way (Lawan Arah)          -> 01/02_lawan_arah ("Woi! Lawan arah lu, tolol!")
@@ -95,6 +95,29 @@ export const DIALOG_LINES = {
   mobil_hancur: { file: '08_ya_allah_mobilnya_hancur.mp3', text: 'Ya Allah, mobilnya hancur!', dur: 2.89 },
   tolong_kecelakaan: { file: '09_tolong_ada_kecelakaan.mp3', text: 'Tolong! Ada kecelakaan!', dur: 2.52 },
   tanggung_jawab: { file: '10_woi_tanggung_jawab_lu.mp3', text: 'Woi, tanggung jawab lu!', dur: 1.89 },
+
+  // Part 4 — Dialog Jalanan Kondisi Lengkap (21 dialogs, pria/wanita)
+  sein_kiri_belok_kanan: { file: '01_sein_kiri_belok_kanan.mp3', text: 'Woi, sein kiri belok kanan, bikin kaget aja lu!', dur: 4.24 },
+  lampu_ijo_main_hp: { file: '02_lampu_ijo_main_hp.mp3', text: 'Lampu udah ijo, Bang! Malah main HP!', dur: 3.08 },
+  nyalip_kiri_mepet: { file: '03_nyalip_kiri_mepet.mp3', text: 'Gila, nyalip dari kiri mepet banget, nyawa lu ada sembilan apa?!', dur: 4.56 },
+  jalanan_nenek_moyang: { file: '04_jalanan_nenek_moyang.mp3', text: 'Ini jalanan punya nenek moyang lu? Parkir sembarangan bikin macet!', dur: 4.36 },
+  beli_sim_dimana: { file: '05_beli_sim_dimana.mp3', text: 'Beli SIM di mana sih ni orang? Marka jalan kagak dibaca!', dur: 4.52 },
+  lawan_arah_galak: { file: '06_lawan_arah_galak.mp3', text: 'Woi, lawan arah! Udah salah, malah lu yang galak!', dur: 4.16 },
+  klakson_mulu_terbang: { file: '07_klakson_mulu_terbang.mp3', text: 'Klakson mulu, terbang aja sono kalau buru-buru!', dur: 3.14 },
+  mobil_gede_nyetir: { file: '08_mobil_gede_nyetir.mp3', text: 'Buset, mobil gede doang, nyetir kagak bener.', dur: 3.44 },
+  ngerem_mendadak_p4: { file: '09_ngerem_mendadak.mp3', text: 'Ngerem mendadak amat, Bang, untung rem gua pakem!', dur: 3.44 },
+  makan_dua_jalur: { file: '10_makan_dua_jalur.mp3', text: 'Minggir dikit kek, jangan makan dua jalur!', dur: 2.91 },
+  lampu_dim_silau: { file: '11_lampu_dim_silau.mp3', text: 'Lampu dim-nya matiin woi, silau banget mata gua!', dur: 3.88 },
+  spion_pajangan: { file: '12_spion_pajangan.mp3', text: 'Spion dipakai buat ngeliat belakang, bukan buat pajangan doang!', dur: 4.48 },
+  sempit_maksa_masuk: { file: '13_sempit_maksa_masuk.mp3', text: 'Udah tau sempit, masih aja maksa masuk, heran gua.', dur: 4.32 },
+  santai_sama_sama_macet: { file: '14_santai_sama_sama_macet.mp3', text: 'Santai aja kali, sama-sama macet juga, mau ke mana sih?', dur: 3.68 },
+  nerobos_busway: { file: '15_nerobos_busway.mp3', text: 'Ngapain sih lu nerobos jalur busway, kena tilang baru tau rasa.', dur: 4.68 },
+  pelan_bawa_anak: { file: '16_pelan_bawa_anak.mp3', text: 'Pelan-pelan napa, Mas, lagi bawa anak kecil nih!', dur: 3.86 },
+  macet_kayak_parkiran: { file: '17_macet_kayak_parkiran.mp3', text: 'Aduh, macetnya udah kayak parkiran aja nih jalanan.', dur: 4.08 },
+  misi_numpang_lewat: { file: '18_misi_numpang_lewat.mp3', text: 'Misi, Bang, numpang lewat dikit ya.', dur: 2.80 },
+  standar_samping: { file: '19_standar_samping.mp3', text: 'Awas, Mas, standar sampingnya belum dinaikin tuh!', dur: 2.95 },
+  makasih_dikasih_jalan: { file: '20_makasih_dikasih_jalan.mp3', text: 'Makasih ya, Bang, udah dikasih jalan!', dur: 2.88 },
+  wah_make_ni_orang: { file: '21_wah_make_ni_orang.mp3', text: 'Wah Make ni orang!', dur: 2.08 },
 };
 
 export const WATERMARK_KEYS = [
@@ -125,55 +148,79 @@ export function selectContextualDialog(condition, variantStep = 0) {
 
   switch (condition.kind) {
     case 'lawan_arah':
-      return pick(['lawan_arah_a', 'lawan_arah_b']);
+      return pick(['lawan_arah_a', 'lawan_arah_b', 'lawan_arah_galak', 'nerobos_busway']);
+
+    case 'wrong_signal_turn':
+      return 'sein_kiri_belok_kanan';
+
+    case 'left_close_overtake':
+      return pick(['nyalip_kiri_mepet', 'misi_numpang_lewat']);
+
+    case 'motor_kickstand':
+      return 'standar_samping';
+
+    case 'green_light_delay':
+      return pick(['lampu_ijo_main_hp', 'macet_kayak_parkiran']);
+
+    case 'polite_pass':
+      return 'misi_numpang_lewat';
+
+    case 'polite_yield':
+      return 'makasih_dikasih_jalan';
+
+    case 'high_beam_glare':
+      return 'lampu_dim_silau';
+
+    case 'narrow_squeeze':
+      return pick(['sempit_maksa_masuk', 'motor_nyelip']);
 
     case 'imminent_collision':
       // High closing speed toward vehicle right ahead!
-      return condition.ttc < 0.65 ? 'awas_awas' : pick(['awas_awas', 'rem_woi']);
+      return condition.ttc < 0.65 ? 'awas_awas' : pick(['awas_awas', 'rem_woi', 'wah_make_ni_orang']);
 
     case 'reckless_full_gas':
       // Full throttle > 58 km/jam without braking right past traffic
-      return 'remnya_mana';
+      return pick(['remnya_mana', 'pelan_bawa_anak', 'wah_make_ni_orang']);
 
     case 'speeding_komplek':
       // Driving > 34 km/jam inside residential Gang Cipondoh Makmur
-      return 'pelan_komplek';
+      return pick(['pelan_komplek', 'pelan_bawa_anak']);
 
     case 'sharp_turn_no_signal':
       // Turning steering wheel sharply (> 120 deg) without turn signal Z/X
-      return 'sein_dong';
+      return pick(['sein_dong', 'spion_pajangan']);
 
     case 'lane_cut_no_signal':
       // Merging / cutting across another vehicle's lane without turn signal
-      return pick(['jangan_motong', 'sein_dong', 'mau_kemana']);
+      return pick(['jangan_motong', 'sein_dong', 'makan_dua_jalur', 'spion_pajangan', 'beli_sim_dimana', 'mau_kemana']);
 
     case 'scooter_squeeze':
       // Motorcycle filtering closely alongside player's car door
-      return 'motor_nyelip';
+      return pick(['motor_nyelip', 'sempit_maksa_masuk']);
 
     case 'sudden_brake_in_front':
       // Player slammed brakes right in front of following vehicle
-      return condition.speedKmh > 32 ? pick(['jangan_ngerem', 'rem_woi']) : 'jangan_ngerem';
+      return condition.speedKmh > 32 ? pick(['jangan_ngerem', 'ngerem_mendadak_p4', 'rem_woi']) : pick(['jangan_ngerem', 'ngerem_mendadak_p4']);
 
     case 'parked_middle_of_road':
       // Player put gear in P/N or stopped > 3.4s blocking an active traffic lane
-      return pick(['parkir_tengah', 'parkir_bener']);
+      return pick(['parkir_tengah', 'jalanan_nenek_moyang', 'parkir_bener']);
 
     case 'stopped_blocking_traffic':
       // Initial queue forming behind stopped player (1.5s..3.4s)
-      return pick(['macet_jalan', 'minggir']);
+      return pick(['macet_jalan', 'minggir', 'macet_kayak_parkiran', 'santai_sama_sama_macet']);
 
     case 'bad_parking_in_lot':
       // Bumped curb or crooked inside parking courtyard
-      return 'parkir_bener';
+      return pick(['parkir_bener', 'mobil_gede_nyetir']);
 
     case 'crawling_too_slow':
       // Crawling slowly on arterial road holding up cars behind
-      return 'slow_amat';
+      return pick(['slow_amat', 'lampu_ijo_main_hp', 'macet_kayak_parkiran']);
 
     case 'player_horn_reply':
-      if (condition.hornCount >= 3) return 'klakson_terus';
-      if (condition.hornCount === 2) return 'klakson_mulu';
+      if (condition.hornCount >= 3) return pick(['klakson_terus', 'klakson_mulu_terbang']);
+      if (condition.hornCount === 2) return pick(['klakson_mulu', 'santai_sama_sama_macet']);
       return 'sabar_buru';
 
     case 'crash': {
@@ -185,14 +232,14 @@ export function selectContextualDialog(condition, variantStep = 0) {
       }
       if (tier === 'heavy') {
         if (targetType === 'bike') return pick(['bego_nabrak_orang', 'tanggung_jawab', 'tolong_kecelakaan']);
-        if (targetType === 'car') return pick(['ditabrak_gua', 'tanggung_jawab', 'mobil_hancur']);
+        if (targetType === 'car') return pick(['ditabrak_gua', 'tanggung_jawab', 'mobil_hancur', 'wah_make_ni_orang']);
         return pick(['astagfirullah_a', 'astagfirullah_b', 'mobil_hancur', 'tolong_kecelakaan']);
       }
       if (tier === 'medium') {
         if (targetType === 'bike') return pick(['bego_nabrak_orang', 'mata_dimana', 'woi_goblok']);
-        if (targetType === 'car') return pick(['mobil_penyok', 'ditabrak_gua', 'tanggung_jawab', 'goblok_lu', 'tolol']);
+        if (targetType === 'car') return pick(['mobil_penyok', 'ditabrak_gua', 'tanggung_jawab', 'mobil_gede_nyetir', 'goblok_lu', 'tolol']);
         if (inParkingLot) return pick(['parkir_bener', 'yang_bener_mobil', 'woi_goblok']);
-        return pick(['woi_goblok', 'goblok_lu', 'yang_bener_mobil', 'bisa_bawa']);
+        return pick(['woi_goblok', 'goblok_lu', 'yang_bener_mobil', 'beli_sim_dimana', 'bisa_bawa']);
       }
       // tier === 'light'
       if (targetType === 'bike') return pick(['woi_nyetir', 'mata_dimana', 'woi_goblok']);
@@ -591,19 +638,27 @@ export function createStreetAudioManager({ getAudioContext, onSpeechSubtitle } =
     let kind;
     if (rep.playerWrongWay && rep.wrongWayDist < 18) kind = 'lawan_arah';
     else if (rep.crossedRed) kind = 'red_light';
+    else if (turnSignalSide && ((turnSignalSide < 0 && wheelAngleDeg > 60) || (turnSignalSide > 0 && wheelAngleDeg < -60)) && speedKmh > 8) kind = 'wrong_signal_turn';
     else if (brakePressed && decel < -2 && rep.urgentBrakeBehind) kind = 'sudden_brake_in_front';
+    else if (rep.nearestIsScooter && rep.passingByDist < 7.5 && speedKmh > 12) kind = 'motor_kickstand';
+    else if (rep.passingByDist < 6.5 && rep.nearestPan < -0.22 && speedKmh > 35) kind = 'left_close_overtake';
+    else if (rep.scooterSqueezing && inAlley) kind = 'narrow_squeeze';
     else if (rep.scooterSqueezing && Math.abs(wheelAngleDeg) > 24) kind = 'scooter_squeeze';
+    else if (turnSignalSide && rep.passingByDist < 9 && speedKmh > 8 && speedKmh < 30) kind = 'polite_pass';
     else if (!turnSignalSide && rep.passingByDist < 8 && Math.abs(rep.playerLateralVel) > 0.8 && Math.abs(wheelAngleDeg) > 35) kind = 'lane_cut_no_signal';
+    else if (!turnSignalSide && Math.abs(wheelAngleDeg) > 120 && speedKmh > 14) kind = 'sharp_turn_no_signal';
     else if (inAlley && speedKmh > 35) kind = 'speeding_komplek';
     else if (gasPressed && speedKmh > 58 && rep.passingByDist < 9) kind = 'reckless_full_gas';
-    else if (rep.blockedImpatient && rep.aheadClearForPlayer && !rep.waitingAtRedLight) kind = carState.gear === 'P' || carState.gear === 'N' ? 'parked_middle_of_road' : rep.playerSlowMoving ? 'crawling_too_slow' : 'stopped_blocking_traffic';
+    else if (rep.threatOncoming && rep.nearestDist < 14 && speedKmh > 25 && (variantCounter % 3 === 0)) kind = 'high_beam_glare';
+    else if (rep.blockedImpatient && rep.aheadClearForPlayer && !rep.waitingAtRedLight) kind = carState.gear === 'P' || carState.gear === 'N' ? 'parked_middle_of_road' : speedKmh < 4 ? 'green_light_delay' : rep.playerSlowMoving ? 'crawling_too_slow' : 'stopped_blocking_traffic';
+    else if (turnSignalSide && speedKmh < 8 && rep.nearestDist < 12 && !rep.blockedImpatient) kind = 'polite_yield';
     if (!kind) return;
-    const key = kind === 'red_light' ? ['lampu_merah','lampu_merah_2'][variantCounter % 2] : selectContextualDialog({kind, speedKmh}, variantCounter);
+    const key = kind === 'red_light' ? ['lampu_merah','lampu_merah_2','beli_sim_dimana','nerobos_busway'][variantCounter % 4] : selectContextualDialog({kind, speedKmh}, variantCounter);
     const ctx = {pan:rep.nearestPan, dist:rep.nearestDist, isScooter:rep.nearestIsScooter, vehicleType:rep.nearestType};
     if (speakContextual(key, {...ctx, allowWatermark:kind === 'reckless_full_gas' || kind === 'scooter_squeeze', speedKmh})) {
       variantCounter++;
-      condCooldowns.road = 4;
-      playNpcHorn(ctx);
+      condCooldowns.road = 8.0; // min 8s cooldown per sfx-part4 manifest rules!
+      if (kind !== 'polite_yield' && kind !== 'polite_pass') playNpcHorn(ctx);
     }
 
   }

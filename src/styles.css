@@ -210,12 +210,17 @@
   body.touch .signalBtn { width:66px; height:66px; }
   body.pov #statusBar { transform:translateX(-50%) scale(.9); transform-origin:bottom center; }
 
-  /* Menu Utama: Identitas Car simulator by MagnetDev + Spek Performa Nyata */
-  #menuOverlay { padding:14px; background:radial-gradient(circle at 50% 24%,rgba(22,30,42,.55),rgba(10,13,18,.82)); }
-  #menuCard { background:#12161d; border:1px solid rgba(255,255,255,.18);
-    border-radius:20px; padding:18px 22px 15px; width:min(820px,100%);
-    box-shadow:0 24px 56px rgba(0,0,0,.65);
-    max-height:calc(100dvh - 28px - max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+  /* Menu Utama Full-Screen: menutupi viewport penuh sebelum Start ditekan */
+  #menuOverlay { position:fixed; inset:0; width:100vw; height:100dvh; z-index:60;
+    padding:clamp(16px,3vw,32px);
+    background:
+      radial-gradient(circle at 20% 15%, rgba(255,122,31,.12), transparent 42%),
+      radial-gradient(circle at 82% 85%, rgba(30,90,160,.14), transparent 45%),
+      linear-gradient(160deg, #0b111a 0%, #111824 55%, #0c1118 100%); }
+  #menuCard { background:rgba(18,22,29,.96); border:1px solid rgba(255,255,255,.16);
+    border-radius:22px; padding:22px 26px 18px; width:min(880px,100%);
+    box-shadow:0 28px 72px rgba(0,0,0,.78);
+    max-height:calc(100dvh - 36px - max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
     overflow-y:auto; overflow-x:hidden; }
   #menuBrandBar { display:flex; align-items:center; justify-content:space-between; gap:12px;
     padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid rgba(255,255,255,.12); }

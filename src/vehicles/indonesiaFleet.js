@@ -392,7 +392,7 @@ export function buildIndonesianScooter(type = 'grab_ojol', seed = 0) {
       const pantsMat = new THREE.MeshStandardMaterial({ color: st.pants, roughness: 0.85 });
 
       model.traverse((o) => {
-        if (o.name === 'Wheel_F' || o.name === 'Wheel_R') wheelNodes.push(o);
+        if (/^wheel_[fr]$/i.test(o.name || '')) wheelNodes.push(o);
         if (!o.isMesh || !o.material) return;
         o.layers.enable(3); // Visible in ultra-fast Dedicated Mirror Layer 3!
         if (o.morphTargetInfluences && o.morphTargetInfluences.length > 0) {

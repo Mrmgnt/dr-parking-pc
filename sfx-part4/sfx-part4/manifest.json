@@ -1,0 +1,135 @@
+{
+  "pack": "sfx-part4",
+  "trigger_rules": {
+    "umum": "Dialog orang sekitar sesuai kejadian (kategori tiap file), pilih acak satu, jangan tumpuk, cooldown minimal 8 detik.",
+    "sopan": "Nomor 18 dan 20 untuk kejadian positif/dikasih jalan."
+  },
+  "files": [
+    {
+      "file": "01_sein_kiri_belok_kanan.mp3",
+      "category": "pelanggaran",
+      "text": "Woi, sein kiri belok kanan, bikin kaget aja lu!",
+      "duration_sec": 4.24
+    },
+    {
+      "file": "02_lampu_ijo_main_hp.mp3",
+      "category": "lampu_merah",
+      "text": "Lampu udah ijo, Bang! Malah main HP!",
+      "duration_sec": 3.08
+    },
+    {
+      "file": "03_nyalip_kiri_mepet.mp3",
+      "category": "nyalip",
+      "text": "Gila, nyalip dari kiri mepet banget, nyawa lu ada sembilan apa?!",
+      "duration_sec": 4.56
+    },
+    {
+      "file": "04_jalanan_nenek_moyang.mp3",
+      "category": "parkir_sembarangan",
+      "text": "Ini jalanan punya nenek moyang lu? Parkir sembarangan bikin macet!",
+      "duration_sec": 4.36
+    },
+    {
+      "file": "05_beli_sim_dimana.mp3",
+      "category": "pelanggaran",
+      "text": "Beli SIM di mana sih ni orang? Marka jalan kagak dibaca!",
+      "duration_sec": 4.52
+    },
+    {
+      "file": "06_lawan_arah_galak.mp3",
+      "category": "lawan_arah",
+      "text": "Woi, lawan arah! Udah salah, malah lu yang galak!",
+      "duration_sec": 4.16
+    },
+    {
+      "file": "07_klakson_mulu_terbang.mp3",
+      "category": "klakson",
+      "text": "Klakson mulu, terbang aja sono kalau buru-buru!",
+      "duration_sec": 3.14
+    },
+    {
+      "file": "08_mobil_gede_nyetir.mp3",
+      "category": "keluhan",
+      "text": "Buset, mobil gede doang, nyetir kagak bener.",
+      "duration_sec": 3.44
+    },
+    {
+      "file": "09_ngerem_mendadak.mp3",
+      "category": "rem_mendadak",
+      "text": "Ngerem mendadak amat, Bang, untung rem gua pakem!",
+      "duration_sec": 3.44
+    },
+    {
+      "file": "10_makan_dua_jalur.mp3",
+      "category": "makan_jalur",
+      "text": "Minggir dikit kek, jangan makan dua jalur!",
+      "duration_sec": 2.91
+    },
+    {
+      "file": "11_lampu_dim_silau.mp3",
+      "category": "lampu_dim",
+      "text": "Lampu dim-nya matiin woi, silau banget mata gua!",
+      "duration_sec": 3.88
+    },
+    {
+      "file": "12_spion_pajangan.mp3",
+      "category": "keluhan",
+      "text": "Spion dipakai buat ngeliat belakang, bukan buat pajangan doang!",
+      "duration_sec": 4.48
+    },
+    {
+      "file": "13_sempit_maksa_masuk.mp3",
+      "category": "sempit",
+      "text": "Udah tau sempit, masih aja maksa masuk, heran gua.",
+      "duration_sec": 4.32
+    },
+    {
+      "file": "14_santai_sama_sama_macet.mp3",
+      "category": "macet",
+      "text": "Santai aja kali, sama-sama macet juga, mau ke mana sih?",
+      "duration_sec": 3.68
+    },
+    {
+      "file": "15_nerobos_busway.mp3",
+      "category": "busway",
+      "text": "Ngapain sih lu nerobos jalur busway, kena tilang baru tau rasa.",
+      "duration_sec": 4.68
+    },
+    {
+      "file": "16_pelan_bawa_anak.mp3",
+      "category": "pelan",
+      "text": "Pelan-pelan napa, Mas, lagi bawa anak kecil nih!",
+      "duration_sec": 3.86
+    },
+    {
+      "file": "17_macet_kayak_parkiran.mp3",
+      "category": "macet",
+      "text": "Aduh, macetnya udah kayak parkiran aja nih jalanan.",
+      "duration_sec": 4.08
+    },
+    {
+      "file": "18_misi_numpang_lewat.mp3",
+      "category": "sopan",
+      "text": "Misi, Bang, numpang lewat dikit ya.",
+      "duration_sec": 2.8
+    },
+    {
+      "file": "19_standar_samping.mp3",
+      "category": "motor",
+      "text": "Awas, Mas, standar sampingnya belum dinaikin tuh!",
+      "duration_sec": 2.95
+    },
+    {
+      "file": "20_makasih_dikasih_jalan.mp3",
+      "category": "sopan",
+      "text": "Makasih ya, Bang, udah dikasih jalan!",
+      "duration_sec": 2.88
+    },
+    {
+      "file": "21_wah_make_ni_orang.mp3",
+      "category": "keluhan",
+      "text": "Wah Make ni orang!",
+      "duration_sec": 2.08
+    }
+  ]
+}
